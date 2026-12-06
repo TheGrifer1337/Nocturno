@@ -22,11 +22,21 @@ test('requests with no WebContents ID work with no sidebar and an unloaded tab',
   assert.equal(resolveRequestSource(99, tabs, null), '');
 });
 test('request source resolves an open tab or sidebar and skips a destroyed sidebar', () => {
-  const tabs = [{ view: { webContents: { id: 12 } }, url: 'https://example.org/' }];
+  const tabs = [{ view: { webContents: { id: 12, isDestroyed: () => false } }, url: 'https://example.org/' }];
   const contents = { id: 42, isDestroyed: () => false, getURL: () => 'https://www.twitch.tv/' };
   const panel = { view: { webContents: contents } };
   assert.equal(resolveRequestSource(12, tabs, panel), 'https://example.org/');
   assert.equal(resolveRequestSource(42, tabs, panel), 'https://www.twitch.tv/');
   contents.isDestroyed = () => true;
   assert.equal(resolveRequestSource(42, tabs, panel), '');
+});
+
+test('a closing tab with missing or destroyed webContents cannot interrupt filtering', () => {
+  const tabs = [
+    { view: {}, url: 'https://closing.example/' },
+    { view: { webContents: { id: 42, isDestroyed: () => true } }, url: 'https://closed.example/' },
+    { view: { webContents: { id: 42, isDestroyed: () => false } }, url: 'https://open.example/' }
+  ];
+  assert.equal(resolveRequestSource(42, tabs, { view: {} }), 'https://open.example/');
+  assert.equal(resolveRequestSource(42, tabs.slice(0, 2), { view: {} }), '');
 });

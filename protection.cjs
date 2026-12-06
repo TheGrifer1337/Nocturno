@@ -10,11 +10,11 @@ function hostname(url) {
 
 function resolveRequestSource(id, tabs, panel) {
   if (!Number.isInteger(id) || id <= 0) return '';
-  const tab = tabs.find(entry => entry.view?.webContents.id === id);
+  const matches = contents => contents != null && !contents.isDestroyed() && contents.id === id;
+  const tab = tabs.find(entry => matches(entry.view?.webContents));
   if (tab) return tab.url;
-  const contents = panel?.view.webContents;
-  if (contents?.id !== id || contents.isDestroyed()) return '';
-  return contents.getURL();
+  const contents = panel?.view?.webContents;
+  return matches(contents) ? contents.getURL() : '';
 }
 
 function inspectRequest(engine, details, enabled, exceptions, fallbackSource) {
