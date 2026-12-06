@@ -1,3 +1,4 @@
+const { findUpdate, stageInstaller, pendingInstaller, alreadyOffered } = require('./updater.cjs');
 const { app, BrowserWindow, WebContentsView, ipcMain, session, Menu, clipboard, shell } = require('electron');
 const { readFileSync, writeFileSync, renameSync } = require('node:fs');
 const path = require('node:path');
@@ -9,7 +10,9 @@ const HOME = 'nocturno:home';
 const UPDATES = 'https://github.com/TheGrifer1337/Nocturno/releases';
 const partition = 'persist:nocturno-web';
 const sandbox = { contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false };
-let window, active, saveFile;
+let window, active, saveFile, updateDirectory;
+let updateStatus = 'Bereit';
+let updateCheck;
 let tabs = [];
 const closedTabs = [];
 const downloads = [];
@@ -18,7 +21,7 @@ let panel = null;
 let overlayOpen = false;
 let fullScreenView = null;
 let restoreWindowMode = false;
-let prefs = { theme: 'dark', favoritesBar: true, discord: true, twitch: true, adblock: true, adblockExceptions: [], hudScale: 100 };
+let prefs = { theme: 'dark', favoritesBar: true, discord: true, twitch: true, adblock: true, adblockExceptions: [], hudScale: 100, autoUpdates: true };
 let startProtection;
 let protectionStatus = '';
 const blockedBySite = new Map();
@@ -66,7 +69,7 @@ function sync(save = true) {
   window.webContents.send('state', {
     tabs: tabs.map(({ id, title, url, favicon, showingHome }) =>
       showingHome ? { id, title: 'Startseite', url: HOME } : { id, title, url, favicon }), active: active?.id,
-    favorites, favoriteFolders, prefs, downloads, panel: panel?.name, version: app.getVersion(),
+    favorites, favoriteFolders, prefs, downloads, panel: panel?.name, version: app.getVersion(), updateStatus,
     protection: { status: protectionStatus, hostname: host, blocked: blockedBySite.get(host) || 0 }
   });
 }
@@ -366,6 +369,31 @@ function browserShortcut(event, input) {
   event.preventDefault();
 }
 
+async function checkUpdates(manual = false) {
+  if (process.platform !== 'win32' || !app.isPackaged || updateCheck || (!manual && !prefs.autoUpdates)) return;
+  updateStatus = 'Suche nach Updates …';
+  sync(false);
+  updateCheck = (async () => {
+    const update = await findUpdate(app.getVersion());
+    if (!update) {
+      updateStatus = 'Nocturno ist auf dem neuesten Stand.';
+      return;
+    }
+    if (!manual && await alreadyOffered(updateDirectory, update.version)) {
+      updateStatus = 'Update ' + update.version + ' verfügbar. Erneut auf „Nach Updates suchen“ klicken.';
+      return;
+    }
+    if (!manual && !prefs.autoUpdates) return;
+    updateStatus = 'Update ' + update.version + ' wird heruntergeladen …';
+    sync(false);
+    await stageInstaller(updateDirectory, update, manual);
+    updateStatus = 'Update ' + update.version + ' ist für den nächsten Start bereit.';
+  })();
+  try { await updateCheck; }
+  catch { updateStatus = 'Update konnte nicht geladen oder geprüft werden.'; }
+  finally { updateCheck = null; sync(false); }
+}
+
 ipcMain.on('action', (event, type, value) => {
   if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) return;
   switch (type) {
@@ -434,19 +462,26 @@ ipcMain.on('action', (event, type, value) => {
         layout();
       }
       if (value?.key === 'theme' && ['dark', 'light'].includes(value.value)) prefs.theme = value.value;
-      if (['favoritesBar', 'discord', 'twitch', 'adblock'].includes(value?.key) && typeof value.value === 'boolean') {
+      if (['favoritesBar', 'discord', 'twitch', 'adblock', 'autoUpdates'].includes(value?.key) && typeof value.value === 'boolean') {
         prefs[value.key] = value.value;
         if (value.key === 'adblock') startProtection?.();
+        if (value.key === 'autoUpdates' && value.value) checkUpdates();
         if (panel?.name === value.key && !value.value) showPanel(null);
       }
       sync();
       break;
     case 'folder': shell.openPath(app.getPath('downloads')); break;
-    case 'updates': shell.openExternal(UPDATES); break;
+    case 'updates': window.webContents.send('show-updates'); break;
+    case 'update-check': checkUpdates(true); break;
+    case 'update-releases': shell.openExternal(UPDATES); break;
   }
 });
 
-app.whenReady().then(() => {
+if (!app.requestSingleInstanceLock()) app.quit();
+
+app.whenReady().then(async () => {
+  if (!app.hasSingleInstanceLock()) return;
+  updateDirectory = path.join(app.getPath('userData'), 'updates');
   saveFile = path.join(app.getPath('userData'), 'session.json');
   let saved = {};
   try { saved = JSON.parse(readFileSync(saveFile, 'utf8')); } catch {}
@@ -461,6 +496,16 @@ app.whenReady().then(() => {
   if (!Array.isArray(prefs.adblockExceptions)) prefs.adblockExceptions = [];
   prefs.adblockExceptions = prefs.adblockExceptions.filter(value => typeof value === 'string');
   if (!Number.isInteger(prefs.hudScale) || prefs.hudScale < 75 || prefs.hudScale > 150) prefs.hudScale = 100;
+  if (process.platform === 'win32' && app.isPackaged) {
+    try {
+      const file = await pendingInstaller(updateDirectory, app.getVersion(), prefs.autoUpdates);
+      if (file) {
+        const error = await shell.openPath(file);
+        if (!error) { app.quit(); return; }
+        updateStatus = 'Vorbereitetes Update konnte nicht gestartet werden.';
+      }
+    } catch { updateStatus = 'Vorbereitetes Update konnte nicht gestartet werden.'; }
+  }
   const browsing = session.fromPartition(partition);
   startProtection = installProtection(browsing, {
     getPreferences: () => prefs,
@@ -510,6 +555,15 @@ app.whenReady().then(() => {
     layout();
   });
   window.loadFile('index.html');
+  if (process.platform === 'win32' && app.isPackaged) {
+    setTimeout(() => checkUpdates(), 1500).unref();
+    setInterval(() => checkUpdates(), 6 * 60 * 60 * 1000).unref();
+  }
   if (tabs.length) select(tabs[saved.active] || tabs[0]); else add();
+});
+app.on('second-instance', () => {
+  if (!window || window.isDestroyed()) return;
+  if (window.isMinimized()) window.restore();
+  window.focus();
 });
 app.on('window-all-closed', () => app.quit());

@@ -141,6 +141,8 @@ function render(next) {
   $('discord-setting').checked = state.prefs.discord;
   $('twitch-setting').checked = state.prefs.twitch;
   $('version').textContent = state.version;
+  $('auto-updates').checked = state.prefs.autoUpdates;
+  $('update-status').textContent = state.updateStatus;
   if (document.activeElement !== $('hud-scale')) {
     $('hud-scale').value = state.prefs.hudScale;
     $('hud-value').value = state.prefs.hudScale + ' %';
@@ -165,7 +167,7 @@ $('favorite-search').addEventListener('input', () => { if (state) renderFavorite
 $('address-form').addEventListener('submit', event => { event.preventDefault(); go($('address').value); $('address').blur(); });
 $('search-form').addEventListener('submit', event => { event.preventDefault(); go($('search').value, true); });
 $('theme').addEventListener('change', event => send('pref', { key: 'theme', value: event.target.value }));
-for (const [id, key] of [['favoritesBar','favoritesBar'],['discord-setting','discord'],['twitch-setting','twitch'],['adblock','adblock']]) {
+for (const [id, key] of [['favoritesBar','favoritesBar'],['discord-setting','discord'],['twitch-setting','twitch'],['adblock','adblock'],['auto-updates','autoUpdates']]) {
   $(id).addEventListener('change', event => send('pref', { key, value: event.target.checked }));
 }
 document.addEventListener('click', event => {
@@ -179,7 +181,7 @@ document.addEventListener('click', event => {
 });
 function showDialog(id) {
   $('overlay').hidden = id === 'close';
-  for (const section of ['settings', 'downloads', 'protection', 'new-folder']) $(section).hidden = id !== section;
+  for (const section of ['settings', 'downloads', 'protection', 'new-folder', 'updates']) $(section).hidden = id !== section;
   send('overlay', id !== 'close');
 }
 api.folderPrompt(() => {
@@ -210,5 +212,6 @@ new ResizeObserver(() => {
   send('height', height);
 }).observe($('chrome'));
 api.focusAddress(() => { $('address').focus(); $('address').select(); });
+api.showUpdates(() => showDialog('updates'));
 api.listen(render);
 send('ready');
