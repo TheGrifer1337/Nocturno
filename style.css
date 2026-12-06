@@ -24,3 +24,16 @@ main small{position:fixed;bottom:15px;right:20px;opacity:.63;font-size:10px}
 #overlay{position:fixed;inset:0;background:#0007;display:grid;place-items:center}
 .dialog{position:relative;background:var(--base);border:1px solid var(--border);border-radius:16px;padding:26px;width:min(620px,90vw);max-height:85vh;overflow:auto}
 .dismiss{position:absolute;top:12px;right:12px}.dialog label{display:block;margin:10px 0}.dialog li{margin:8px 0}
+#favorites-bar{min-height:32px;border-radius:8px;transition:background .12s}
+#favorite-links{flex:1}
+.site-icon{display:inline-grid;place-items:center;vertical-align:-3px;width:16px;height:16px;flex:none;margin-right:6px;object-fit:contain;pointer-events:none}
+.site-fallback{border-radius:4px;background:var(--glow);color:var(--accent);font-size:10px;font-weight:700}
+.tab button[draggable=true]{cursor:grab}
+#favorites-bar.drop-active{background:var(--glow);outline:1px dashed var(--accent)}
+#favorite-links .drop-folder{outline:2px solid var(--accent);outline-offset:-2px}
+#tiles .site-icon{display:grid;width:29px;height:29px;margin:0 auto 9px}
+#tiles .site-fallback{font-size:16px}
+nav .site-icon{display:grid;margin:0 auto 4px}
+#hud-scale{width:min(270px,75%);vertical-align:middle;accent-color:var(--accent)}
+#hud-value{margin-left:8px;color:var(--accent)}
+#address{min-width:0}.toolbar form{min-width:0}

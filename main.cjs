@@ -1,6 +1,7 @@
 const { app, BrowserWindow, WebContentsView, ipcMain, session, Menu, clipboard, shell } = require('electron');
 const { readFileSync, writeFileSync, renameSync } = require('node:fs');
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
 const { destination, webURL } = require('./navigation.cjs');
 const { installProtection, hostname, resolveRequestSource } = require('./protection.cjs');
 
@@ -13,10 +14,13 @@ let tabs = [];
 const downloads = [];
 let top = 143;
 let panel = null;
-let prefs = { theme: 'dark', favoritesBar: true, discord: true, twitch: true, adblock: true, adblockExceptions: [] };
+let fullScreenView = null;
+let restoreWindowMode = false;
+let prefs = { theme: 'dark', favoritesBar: true, discord: true, twitch: true, adblock: true, adblockExceptions: [], hudScale: 100 };
 let startProtection;
 let protectionStatus = '';
 const blockedBySite = new Map();
+let favoriteFolders = [];
 let favorites = [
   { title: 'YouTube', url: 'https://www.youtube.com/' },
   { title: 'ChatGPT', url: 'https://chatgpt.com/' },
@@ -29,7 +33,7 @@ let favorites = [
 function persist() {
   const draft = saveFile + '.tmp';
   writeFileSync(draft, JSON.stringify({
-    tabs: tabs.map(tab => tab.url), active: tabs.indexOf(active), prefs, favorites
+    tabs: tabs.map(tab => tab.url), active: tabs.indexOf(active), prefs, favorites, favoriteFolders
   }));
   renameSync(draft, saveFile);
 }
@@ -37,17 +41,23 @@ function persist() {
 function layout() {
   if (!window || window.isDestroyed()) return;
   const [width, height] = window.getContentSize();
+  if (fullScreenView) {
+    fullScreenView.setBounds({ x: 0, y: 0, width, height });
+    return;
+  }
+  const left = Math.round(74 * prefs.hudScale / 100);
+  const chromeHeight = Math.round(top * prefs.hudScale / 100);
   const panelWidth = panel ? Math.min(390, Math.floor(width / 2)) : 0;
-  active?.view?.setBounds({ x: 74, y: top, width: Math.max(0, width - 74 - panelWidth), height: Math.max(0, height - top) });
-  panel?.view.setBounds({ x: width - panelWidth, y: top, width: panelWidth, height: Math.max(0, height - top) });
+  active?.view?.setBounds({ x: left, y: chromeHeight, width: Math.max(0, width - left - panelWidth), height: Math.max(0, height - chromeHeight) });
+  panel?.view.setBounds({ x: width - panelWidth, y: chromeHeight, width: panelWidth, height: Math.max(0, height - chromeHeight) });
 }
 
 function sync(save = true) {
   if (!window || window.isDestroyed()) return;
   if (save) persist();
   window.webContents.send('state', {
-    tabs: tabs.map(({ id, title, url }) => ({ id, title, url })), active: active?.id,
-    favorites, prefs, downloads, panel: panel?.name, version: app.getVersion(),
+    tabs: tabs.map(({ id, title, url, favicon }) => ({ id, title, url, favicon })), active: active?.id,
+    favorites, favoriteFolders, prefs, downloads, panel: panel?.name, version: app.getVersion(),
     protection: { status: protectionStatus, hostname: hostname(active?.url), blocked: blockedBySite.get(hostname(active?.url)) || 0 }
   });
 }
@@ -68,8 +78,28 @@ function menu(contents, params) {
   Menu.buildFromTemplate(items).popup({ window });
 }
 
+function leaveVideoFullScreen(view) {
+  if (fullScreenView !== view) return;
+  fullScreenView = null;
+  if (!window || window.isDestroyed()) return;
+  if (restoreWindowMode) window.setFullScreen(false);
+  restoreWindowMode = false;
+  active?.view?.setVisible(true);
+  panel?.view.setVisible(true);
+  layout();
+}
+
+function requestFullScreenExit(view) {
+  if (!view || fullScreenView !== view) return;
+  const contents = view.webContents;
+  if (contents && !contents.isDestroyed()) {
+    contents.executeJavaScript('document.fullscreenElement && document.exitFullscreen()').catch(() => {});
+  }
+  leaveVideoFullScreen(view);
+}
+
 function remoteView() {
-  const view = new WebContentsView({ webPreferences: { ...sandbox, partition } });
+  const view = new WebContentsView({ webPreferences: { ...sandbox, partition, disableHtmlFullscreenWindowResize: true } });
   const contents = view.webContents;
   for (const event of ['will-navigate', 'will-redirect', 'will-frame-navigate']) {
     contents.on(event, (e, url) => { if (!webURL(typeof url === 'string' ? url : e.url)) e.preventDefault(); });
@@ -77,6 +107,23 @@ function remoteView() {
   contents.setWindowOpenHandler(({ url }) => {
     if (webURL(url)) setImmediate(() => add(url));
     return { action: 'deny' };
+  });
+  contents.on('enter-html-full-screen', () => {
+    if (!window || window.isDestroyed() || fullScreenView) return;
+    if (view !== active?.view && view !== panel?.view) return;
+    fullScreenView = view;
+    restoreWindowMode = !window.isFullScreen();
+    if (view !== active?.view) active?.view?.setVisible(false);
+    if (view !== panel?.view) panel?.view.setVisible(false);
+    if (restoreWindowMode) window.setFullScreen(true);
+    layout();
+  });
+  contents.on('leave-html-full-screen', () => leaveVideoFullScreen(view));
+  contents.on('destroyed', () => leaveVideoFullScreen(view));
+  contents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || input.key !== 'Escape' || fullScreenView !== view) return;
+    event.preventDefault();
+    requestFullScreenExit(view);
   });
   contents.on('context-menu', (_, params) => menu(contents, params));
   return view;
@@ -88,14 +135,26 @@ function viewFor(tab) {
   tab.view = view;
   window.contentView.addChildView(view);
   const contents = view.webContents;
-  const navigated = (_, url) => { if (webURL(url)) { tab.url = url; sync(); } };
+  const navigated = (_, url) => {
+    if (!webURL(url)) return;
+    if (hostname(tab.url) !== hostname(url)) tab.favicon = undefined;
+    tab.url = url;
+    sync();
+  };
   contents.on('did-navigate', navigated);
   contents.on('did-navigate-in-page', (event, url, main) => { if (main) navigated(event, url); });
+  contents.on('page-favicon-updated', (_, icons) => {
+    tab.favicon = icons.map(webURL).find(icon => icon && new URL(icon).origin === new URL(tab.url).origin);
+    for (const item of favorites) if (item.url === tab.url) item.favicon = tab.favicon;
+    sync(favorites.some(item => item.url === tab.url));
+  });
   contents.on('page-title-updated', (_, title) => { tab.title = title; sync(false); });
   return view;
 }
 
 function navigate(tab, url) {
+  requestFullScreenExit(tab.view);
+  if (hostname(tab.url) !== hostname(url)) tab.favicon = undefined;
   tab.url = url;
   tab.title = url === HOME ? 'Startseite' : new URL(url).hostname;
   if (url !== HOME) {
@@ -113,6 +172,7 @@ function navigate(tab, url) {
 
 function select(tab) {
   if (!tab) return;
+  if (active !== tab) requestFullScreenExit(fullScreenView);
   active?.view?.setVisible(false);
   active = tab;
   if (tab.url !== HOME && !tab.view) navigate(tab, tab.url);
@@ -132,6 +192,7 @@ function close(id) {
   const index = tabs.findIndex(tab => tab.id === id);
   if (index < 0) return;
   const [tab] = tabs.splice(index, 1);
+  requestFullScreenExit(tab.view);
   if (tab.view) { window.contentView.removeChildView(tab.view); tab.view.webContents.close(); }
   if (active === tab) {
     active = null;
@@ -143,6 +204,7 @@ function close(id) {
 function showPanel(name) {
   const old = panel?.name;
   if (panel) {
+    requestFullScreenExit(panel.view);
     window.contentView.removeChildView(panel.view);
     panel.view.webContents.close();
     panel = null;
@@ -157,12 +219,31 @@ function showPanel(name) {
   sync(false);
 }
 
+function saveFavorite(tab, folderId) {
+  if (!tab || !webURL(tab.url)) return;
+  const folder = favoriteFolders.find(entry => entry.id === folderId);
+  if (folderId && !folder) return;
+  const target = folder?.id || null;
+  if (favorites.some(item => item.url === tab.url && (item.folderId || null) === target)) return;
+  favorites.push({ title: tab.title, url: tab.url, favicon: tab.favicon, folderId: target });
+  sync();
+}
+
+function favoriteMenu(folderId) {
+  const folder = favoriteFolders.find(entry => entry.id === folderId);
+  if (!folder) return;
+  const items = favorites.filter(item => item.folderId === folder.id).map(item => ({
+    label: item.title, click: () => navigate(active, item.url)
+  }));
+  Menu.buildFromTemplate(items.length ? items : [{ label: 'Ordner ist leer', enabled: false }]).popup({ window });
+}
+
 ipcMain.on('action', (event, type, value) => {
   if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) return;
   switch (type) {
     case 'ready': sync(false); break;
     case 'overlay': active?.view?.setVisible(!value); panel?.view.setVisible(!value); if (value) sync(false); break;
-    case 'height': top = Math.max(75, Math.min(Number(value) || 143, 180)); layout(); break;
+    case 'height': top = Math.max(50, Math.min(Number(value) || 143, 300)); layout(); break;
     case 'new': add(); break;
     case 'home': navigate(active, HOME); break;
     case 'select': select(tabs.find(tab => tab.id === value)); break;
@@ -179,11 +260,30 @@ ipcMain.on('action', (event, type, value) => {
     case 'panel': showPanel(value); break;
     case 'favorite':
       if (webURL(active.url)) {
-        const exists = favorites.some(x => x.url === active.url);
-        favorites = exists ? favorites.filter(x => x.url !== active.url) : [...favorites, { title: active.title, url: active.url }];
-        sync();
+        if (favorites.some(item => item.url === active.url && !item.folderId)) {
+          favorites = favorites.filter(item => item.url !== active.url || item.folderId);
+          sync();
+        } else saveFavorite(active);
       }
       break;
+    case 'favorite-drop':
+      saveFavorite(tabs.find(tab => tab.id === value?.tabId), value?.folderId);
+      break;
+    case 'favorite-menu':
+      favoriteMenu(value);
+      break;
+    case 'favorite-context':
+      Menu.buildFromTemplate([{
+        label: 'Neuer Ordner…', click: () => window.webContents.send('favorite-folder-prompt')
+      }]).popup({ window });
+      break;
+    case 'favorite-create-folder': {
+      const title = typeof value === 'string' ? value.trim().slice(0, 80) : '';
+      if (!title) break;
+      favoriteFolders.push({ id: randomUUID(), title });
+      sync();
+      break;
+    }
     case 'adblock-exception': {
       const host = hostname(active?.url);
       if (!host) break;
@@ -194,6 +294,11 @@ ipcMain.on('action', (event, type, value) => {
       break;
     }
     case 'pref':
+      if (value?.key === 'hudScale' && Number.isInteger(value.value) && value.value >= 75 && value.value <= 150) {
+        prefs.hudScale = value.value;
+        window.webContents.setZoomFactor(prefs.hudScale / 100);
+        layout();
+      }
       if (value?.key === 'theme' && ['dark', 'light'].includes(value.value)) prefs.theme = value.value;
       if (['favoritesBar', 'discord', 'twitch', 'adblock'].includes(value?.key) && typeof value.value === 'boolean') {
         prefs[value.key] = value.value;
@@ -211,10 +316,17 @@ app.whenReady().then(() => {
   saveFile = path.join(app.getPath('userData'), 'session.json');
   let saved = {};
   try { saved = JSON.parse(readFileSync(saveFile, 'utf8')); } catch {}
-  if (Array.isArray(saved.favorites)) favorites = saved.favorites.filter(item => item && webURL(item.url) && typeof item.title === 'string');
+  if (Array.isArray(saved.favoriteFolders)) {
+    favoriteFolders = saved.favoriteFolders.filter(item => item && typeof item.id === 'string' && typeof item.title === 'string');
+  }
+  if (Array.isArray(saved.favorites)) {
+    favorites = saved.favorites.filter(item => item && webURL(item.url) && typeof item.title === 'string');
+    for (const item of favorites) if (!favoriteFolders.some(folder => folder.id === item.folderId)) item.folderId = null;
+  }
   if (saved.prefs) for (const key of Object.keys(prefs)) if (typeof saved.prefs[key] === typeof prefs[key]) prefs[key] = saved.prefs[key];
   if (!Array.isArray(prefs.adblockExceptions)) prefs.adblockExceptions = [];
   prefs.adblockExceptions = prefs.adblockExceptions.filter(value => typeof value === 'string');
+  if (!Number.isInteger(prefs.hudScale) || prefs.hudScale < 75 || prefs.hudScale > 150) prefs.hudScale = 100;
   const browsing = session.fromPartition(partition);
   startProtection = installProtection(browsing, {
     getPreferences: () => prefs,
@@ -241,12 +353,21 @@ app.whenReady().then(() => {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.on('resize', layout);
+  window.on('enter-full-screen', layout);
+  window.on('leave-full-screen', () => {
+    if (fullScreenView) requestFullScreenExit(fullScreenView);
+    else layout();
+  });
   window.on('closed', () => {
     for (const view of [...tabs.map(tab => tab.view), panel?.view]) if (view && !view.webContents.isDestroyed()) view.webContents.close();
     window = null;
   });
   const restored = Array.isArray(saved.tabs) ? saved.tabs.filter(url => url === HOME || webURL(url)) : [];
   tabs = restored.map(url => ({ id: require('node:crypto').randomUUID(), url, title: url === HOME ? 'Startseite' : new URL(url).hostname }));
+  window.webContents.on('did-finish-load', () => {
+    window.webContents.setZoomFactor(prefs.hudScale / 100);
+    layout();
+  });
   window.loadFile('index.html');
   if (tabs.length) select(tabs[saved.active] || tabs[0]); else add();
 });

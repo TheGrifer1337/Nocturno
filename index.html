@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Nocturno</title><link rel="stylesheet" href="style.css"><script defer src="ui.js"></script></head>
+<html lang="de"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: http:"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Nocturno</title><link rel="stylesheet" href="style.css"><script defer src="ui.js"></script></head>
 <body>
 <header id="chrome">
 <div class="tabs"><span class="mark" aria-hidden="true">◈</span><div id="tab-list"></div><button data-act="new" title="Neuer Tab">+</button></div>
@@ -22,9 +22,13 @@
 <label><input type="checkbox" id="adblock"> Werbung und Tracker blockieren</label>
 <p id="protection-status" role="status"></p><p id="protection-count"></p>
 <button id="current-exception" data-act="adblock-exception"></button></section>
+<section id="new-folder" hidden><h2>Neuer Favoritenordner</h2>
+<form id="folder-form"><label>Ordnername <input id="folder-name" required maxlength="80"></label><button>Erstellen</button></form></section>
 <section id="settings" hidden><h2>Einstellungen</h2>
 <label>Darstellung <select id="theme"><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
 <label><input type="checkbox" id="favoritesBar"> Favoritenleiste</label><label><input type="checkbox" id="discord-setting"> Discord-Panel</label><label><input type="checkbox" id="twitch-setting"> Twitch-Panel</label>
+<label for="hud-scale">Größe der Oberfläche <output id="hud-value" for="hud-scale">100 %</output></label>
+<input id="hud-scale" type="range" min="75" max="150" step="5" value="100"><button id="hud-reset" type="button">100 %</button>
 <p>Nocturno <span id="version"></span> · by Maximilian</p><button data-act="updates">GitHub-Releases öffnen</button>
 </section></div></section>
 </body></html>

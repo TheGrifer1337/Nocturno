@@ -1,6 +1,6 @@
 {
   "name": "nocturno",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Nocturno by Maximilian",
   "author": "Maximilian",
   "main": "main.cjs",
@@ -23,7 +23,8 @@
       "index.html",
       "ui.js",
       "style.css",
-      "protection.cjs"
+      "protection.cjs",
+      "icons/*.png"
     ],
     "win": {
       "target": "nsis",
