@@ -2,19 +2,19 @@ Unicode true
 !include "MUI2.nsh"
 
 Name "Nocturno by Maximilian"
-OutFile "dist\Nocturno-Setup-0.1.0.exe"
+OutFile "dist\Nocturno-Setup-0.2.0.exe"
 InstallDir "$PROGRAMFILES64\Nocturno"
 InstallDirRegKey HKLM "Software\Nocturno" "InstallDir"
 RequestExecutionLevel admin
-SetCompressor /SOLID lzma
+SetCompressor zlib
 Icon "icon.ico"
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
-VIProductVersion "0.1.0.0"
+VIProductVersion "0.2.0.0"
 VIAddVersionKey /LANG=1031 "ProductName" "Nocturno"
 VIAddVersionKey /LANG=1031 "FileDescription" "Nocturno Setup by Maximilian"
 VIAddVersionKey /LANG=1031 "CompanyName" "Maximilian"
-VIAddVersionKey /LANG=1031 "FileVersion" "0.1.0"
+VIAddVersionKey /LANG=1031 "FileVersion" "0.2.0"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
@@ -41,7 +41,7 @@ Section "Nocturno"
   CreateShortcut "$SMPROGRAMS\Nocturno.lnk" "$INSTDIR\Nocturno.exe"
   WriteRegStr HKLM "Software\Nocturno" "InstallDir" "$INSTDIR"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Nocturno" "DisplayName" "Nocturno"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Nocturno" "DisplayVersion" "0.1.0"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Nocturno" "DisplayVersion" "0.2.0"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Nocturno" "Publisher" "Maximilian"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Nocturno" "DisplayIcon" "$INSTDIR\Nocturno.exe"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Nocturno" "InstallLocation" "$INSTDIR"
