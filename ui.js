@@ -143,6 +143,12 @@ favoritesBar.addEventListener('contextmenu', event => {
 function render(next) {
   state = next;
   const active = state.tabs.find(tab => tab.id === state.active);
+  $('start-page').hidden = active?.url !== 'nocturno:home';
+  $('page-error').hidden = !active?.loadError;
+  $('page-error-message').textContent = active?.loadError || '';
+  for (const action of ['back', 'forward', 'reload']) {
+    document.querySelector('.toolbar [data-act="' + action + '"]').disabled = !state.navigation[action];
+  }
   $('address').placeholder = active?.privateTab ? 'Privat suchen oder Adresse eingeben' : 'Adresse eingeben oder mit Google suchen';
   if (document.activeElement !== $('address')) $('address').value = active?.url === 'nocturno:home' ? '' : active?.url || '';
   if (!drag) $('tab-list').replaceChildren(...state.tabs.map(tab => {
@@ -157,6 +163,13 @@ function render(next) {
     const label = button((tab.privateTab ? '◈ ' : '') + tab.title, () => send('select', tab.id));
     label.title = tab.title;
     addIcon(label, tab);
+    if (tab.loading) {
+      const indicator = document.createElement('span');
+      indicator.className = 'loading-indicator';
+      indicator.setAttribute('role', 'status');
+      indicator.setAttribute('aria-label', 'Seite lädt');
+      label.prepend(indicator);
+    }
     if (/^https?:/.test(tab.url)) makeDraggable(label, 'tab', tab.id);
     row.append(label, button('×', () => send('close', tab.id)));
     return row;

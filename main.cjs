@@ -36,7 +36,7 @@ let favorites = [
 ];
 
 function updateViewVisibility() {
-  active?.view?.setVisible(!overlayOpen && !active.showingHome);
+  active?.view?.setVisible(!overlayOpen && !active.showingHome && !active.loadError);
   panel?.view.setVisible(!overlayOpen);
 }
 
@@ -63,13 +63,25 @@ function layout() {
   panel?.view.setBounds({ x: width - panelWidth, y: chromeHeight, width: panelWidth, height: Math.max(0, height - chromeHeight) });
 }
 
+function navigationState(tab) {
+  const contents = tab?.view?.webContents;
+  const history = contents && !contents.isDestroyed() ? contents.navigationHistory : null;
+  const home = tab?.showingHome || tab?.url === HOME;
+  return {
+    back: home ? Boolean(history) : (history?.canGoBack() || false),
+    forward: !home && (history?.canGoForward() || Boolean(tab?.forwardHome)),
+    reload: !home && Boolean(history)
+  };
+}
+
 function sync(save = true) {
   if (!window || window.isDestroyed()) return;
   if (save) persist();
   const host = active?.showingHome ? '' : hostname(active?.url);
   window.webContents.send('state', {
-    tabs: tabs.map(({ id, title, url, favicon, showingHome, privateTab }) =>
-      showingHome ? { id, title: privateTab ? 'Privater Tab' : 'Startseite', url: HOME, privateTab } : { id, title, url, favicon, privateTab }), active: active?.id,
+    tabs: tabs.map(({ id, title, url, favicon, showingHome, privateTab, loading, loadError }) =>
+      showingHome ? { id, title: privateTab ? 'Privater Tab' : 'Startseite', url: HOME, privateTab } : { id, title, url, favicon, privateTab, loading, loadError }), active: active?.id,
+    navigation: navigationState(active),
     favorites, favoriteFolders, prefs, downloads, panel: panel?.name, version: app.getVersion(), updateStatus,
     protection: { status: protectionStatus, hostname: host, blocked: blockedBySite.get(host) || 0 }
   });
@@ -194,8 +206,31 @@ function viewFor(tab) {
     if (!webURL(url)) return;
     if (hostname(tab.url) !== hostname(url)) tab.favicon = undefined;
     tab.url = url;
+    tab.loadError = undefined;
+    if (active === tab) updateViewVisibility();
     sync();
   };
+  contents.on('did-start-loading', () => {
+    tab.loading = true;
+    sync(false);
+  });
+  contents.on('did-stop-loading', () => {
+    tab.loading = false;
+    sync(false);
+  });
+  contents.on('did-fail-load', (_, code, description, url, isMainFrame) => {
+    if (!isMainFrame || code === -3 || !webURL(url)) return;
+    tab.url = url;
+    tab.loading = false;
+    tab.loadError = ({
+      '-105': 'Die Adresse wurde nicht gefunden.',
+      '-106': 'Die Internetverbindung ist unterbrochen.',
+      '-102': 'Die Website hat die Verbindung abgelehnt.',
+      '-7': 'Die Website hat zu lange nicht geantwortet.'
+    })[code] || 'Die Website konnte nicht geladen werden.';
+    if (active === tab) updateViewVisibility();
+    sync();
+  });
   contents.on('did-navigate', navigated);
   contents.on('did-navigate-in-page', (event, url, main) => { if (main) navigated(event, url); });
   contents.on('page-favicon-updated', (_, icons) => {
@@ -212,6 +247,8 @@ function navigate(tab, url) {
   requestFullScreenExit(tab.view);
   tab.showingHome = url === HOME;
   if (!tab.showingHome) {
+    tab.loadError = undefined;
+    tab.forwardHome = false;
     if (hostname(tab.url) !== hostname(url)) tab.favicon = undefined;
     tab.url = url;
     tab.title = new URL(url).hostname;
@@ -443,18 +480,25 @@ ipcMain.on('action', (event, type, value) => {
       if (url) navigate(active, url);
       break;
     }
-    case 'back': {
-      if (active.showingHome && active.view) {
+    case 'back':
+      if (!navigationState(active).back) break;
+      if (active.showingHome) {
         active.showingHome = false;
+        active.forwardHome = true;
         updateViewVisibility();
         sync();
-      } else if (active.view?.webContents.navigationHistory.canGoBack()) {
-        active.view.webContents.navigationHistory.goBack();
-      }
+      } else active.view.webContents.navigationHistory.goBack();
       break;
-    }
-    case 'forward': if (!active.showingHome && active.view?.webContents.navigationHistory.canGoForward()) active.view.webContents.navigationHistory.goForward(); break;
-    case 'reload': if (!active.showingHome) active.view?.webContents.reload(); break;
+    case 'forward':
+      if (!navigationState(active).forward) break;
+      if (active.view.webContents.navigationHistory.canGoForward()) active.view.webContents.navigationHistory.goForward();
+      else navigate(active, HOME);
+      break;
+    case 'reload':
+      if (!navigationState(active).reload) break;
+      if (active.loadError) navigate(active, active.url);
+      else active.view.webContents.reload();
+      break;
     case 'panel': showPanel(value); break;
     case 'favorite':
       if (!active.showingHome && webURL(active.url)) {

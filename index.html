@@ -14,9 +14,11 @@
 <nav aria-label="Seitenleiste">
 <button data-act="home" title="Startseite">⌂</button><button data-query="https://chatgpt.com/" title="ChatGPT">✦</button><button id="discord" data-panel="discord">Discord</button><button id="twitch" data-panel="twitch">Twitch</button><button data-act="updates" title="Updates verwalten">Updates</button>
 </nav>
-<main><div class="portal" aria-hidden="true">◈</div><h1>Nocturno</h1>
+<main id="start-page"><div class="portal" aria-hidden="true">◈</div><h1>Nocturno</h1>
 <form id="search-form"><input id="search" aria-label="Google-Suche" placeholder="Mit Google suchen"><button>Suchen</button></form>
 <div id="tiles"></div><small>by Maximilian</small></main>
+<main id="page-error" hidden aria-labelledby="page-error-title"><h2 id="page-error-title">Seite nicht erreichbar</h2>
+<p id="page-error-message" role="status"></p><button data-act="reload">Erneut versuchen</button></main>
 <section id="overlay" hidden><div class="dialog"><button data-dialog="close" class="dismiss" aria-label="Schließen">×</button>
 <section id="downloads" hidden><h2>Downloads</h2><button data-act="folder">Downloadordner öffnen</button><ul id="download-list"></ul></section>
 <section id="protection" hidden><h2>Werbe- und Trackerschutz</h2>

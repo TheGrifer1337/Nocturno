@@ -41,3 +41,9 @@ nav .site-icon{display:grid;margin:0 auto 4px}
 #folder-links{display:flex;align-items:center;gap:6px;overflow:auto;scrollbar-width:none;padding:4px 0}
 #favorite-links button[aria-expanded=true]{border-color:var(--accent)}
 .tab.private{border-color:var(--accent)}
+
+button:disabled{opacity:.45;cursor:default}
+.loading-indicator{display:inline-block;width:.8em;height:.8em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:middle;margin-right:.35em;animation:tab-loading .8s linear infinite}
+@keyframes tab-loading{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.loading-indicator{animation:none}}
+#page-error h2{margin-top:0}
