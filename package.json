@@ -22,7 +22,8 @@
       "navigation.cjs",
       "index.html",
       "ui.js",
-      "style.css"
+      "style.css",
+      "protection.cjs"
     ],
     "win": {
       "target": "nsis",
@@ -37,5 +38,8 @@
       "uninstallDisplayName": "Nocturno",
       "shortcutName": "Nocturno"
     }
+  },
+  "dependencies": {
+    "@ghostery/adblocker": "2.20.3"
   }
 }

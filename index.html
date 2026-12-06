@@ -6,7 +6,7 @@
 <div class="toolbar">
 <button data-act="back" title="Zurück">‹</button><button data-act="forward" title="Vor">›</button><button data-act="reload" title="Neu laden">↻</button>
 <form id="address-form"><input id="address" aria-label="Adresse oder Suche" placeholder="Adresse eingeben oder mit Google suchen"></form>
-<button data-act="favorite" title="Lesezeichen umschalten">☆</button><button data-dialog="downloads">↓ Downloads</button><button data-dialog="settings" title="Einstellungen">⚙</button>
+<button data-act="favorite" title="Lesezeichen umschalten">☆</button><button data-dialog="protection" title="Werbe- und Trackerschutz">◇ Schutz</button><button data-dialog="downloads">↓ Downloads</button><button data-dialog="settings" title="Einstellungen">⚙</button>
 </div>
 <div id="favorites-bar"><input id="favorite-search" placeholder="Favoriten suchen" aria-label="Favoriten suchen"><div id="favorite-links"></div></div>
 </header>
@@ -18,6 +18,10 @@
 <div id="tiles"></div><small>by Maximilian</small></main>
 <section id="overlay" hidden><div class="dialog"><button data-dialog="close" class="dismiss" aria-label="Schließen">×</button>
 <section id="downloads" hidden><h2>Downloads</h2><button data-act="folder">Downloadordner öffnen</button><ul id="download-list"></ul></section>
+<section id="protection" hidden><h2>Werbe- und Trackerschutz</h2>
+<label><input type="checkbox" id="adblock"> Werbung und Tracker blockieren</label>
+<p id="protection-status" role="status"></p><p id="protection-count"></p>
+<button id="current-exception" data-act="adblock-exception"></button></section>
 <section id="settings" hidden><h2>Einstellungen</h2>
 <label>Darstellung <select id="theme"><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
 <label><input type="checkbox" id="favoritesBar"> Favoritenleiste</label><label><input type="checkbox" id="discord-setting"> Discord-Panel</label><label><input type="checkbox" id="twitch-setting"> Twitch-Panel</label>

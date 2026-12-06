@@ -2,6 +2,7 @@ const { app, BrowserWindow, WebContentsView, ipcMain, session, Menu, clipboard, 
 const { readFileSync, writeFileSync, renameSync } = require('node:fs');
 const path = require('node:path');
 const { destination, webURL } = require('./navigation.cjs');
+const { installProtection, hostname } = require('./protection.cjs');
 
 const HOME = 'nocturno:home';
 const UPDATES = 'https://github.com/TheGrifer1337/Nocturno/releases';
@@ -12,7 +13,10 @@ let tabs = [];
 const downloads = [];
 let top = 143;
 let panel = null;
-let prefs = { theme: 'dark', favoritesBar: true, discord: true, twitch: true };
+let prefs = { theme: 'dark', favoritesBar: true, discord: true, twitch: true, adblock: true, adblockExceptions: [] };
+let startProtection;
+let protectionStatus = '';
+const blockedBySite = new Map();
 let favorites = [
   { title: 'YouTube', url: 'https://www.youtube.com/' },
   { title: 'ChatGPT', url: 'https://chatgpt.com/' },
@@ -43,7 +47,8 @@ function sync(save = true) {
   if (save) persist();
   window.webContents.send('state', {
     tabs: tabs.map(({ id, title, url }) => ({ id, title, url })), active: active?.id,
-    favorites, prefs, downloads, panel: panel?.name, version: app.getVersion()
+    favorites, prefs, downloads, panel: panel?.name, version: app.getVersion(),
+    protection: { status: protectionStatus, hostname: hostname(active?.url), blocked: blockedBySite.get(hostname(active?.url)) || 0 }
   });
 }
 
@@ -156,7 +161,7 @@ ipcMain.on('action', (event, type, value) => {
   if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) return;
   switch (type) {
     case 'ready': sync(false); break;
-    case 'overlay': active?.view?.setVisible(!value); panel?.view.setVisible(!value); break;
+    case 'overlay': active?.view?.setVisible(!value); panel?.view.setVisible(!value); if (value) sync(false); break;
     case 'height': top = Math.max(75, Math.min(Number(value) || 143, 180)); layout(); break;
     case 'new': add(); break;
     case 'home': navigate(active, HOME); break;
@@ -179,10 +184,20 @@ ipcMain.on('action', (event, type, value) => {
         sync();
       }
       break;
+    case 'adblock-exception': {
+      const host = hostname(active?.url);
+      if (!host) break;
+      prefs.adblockExceptions = prefs.adblockExceptions.includes(host)
+        ? prefs.adblockExceptions.filter(value => value !== host)
+        : [...prefs.adblockExceptions, host];
+      sync();
+      break;
+    }
     case 'pref':
       if (value?.key === 'theme' && ['dark', 'light'].includes(value.value)) prefs.theme = value.value;
-      if (['favoritesBar', 'discord', 'twitch'].includes(value?.key) && typeof value.value === 'boolean') {
+      if (['favoritesBar', 'discord', 'twitch', 'adblock'].includes(value?.key) && typeof value.value === 'boolean') {
         prefs[value.key] = value.value;
+        if (value.key === 'adblock') startProtection?.();
         if (panel?.name === value.key && !value.value) showPanel(null);
       }
       sync();
@@ -198,7 +213,17 @@ app.whenReady().then(() => {
   try { saved = JSON.parse(readFileSync(saveFile, 'utf8')); } catch {}
   if (Array.isArray(saved.favorites)) favorites = saved.favorites.filter(item => item && webURL(item.url) && typeof item.title === 'string');
   if (saved.prefs) for (const key of Object.keys(prefs)) if (typeof saved.prefs[key] === typeof prefs[key]) prefs[key] = saved.prefs[key];
+  if (!Array.isArray(prefs.adblockExceptions)) prefs.adblockExceptions = [];
+  prefs.adblockExceptions = prefs.adblockExceptions.filter(value => typeof value === 'string');
   const browsing = session.fromPartition(partition);
+  startProtection = installProtection(browsing, {
+    getPreferences: () => prefs,
+    topLevelURL: id => tabs.find(tab => tab.view?.webContents.id === id)?.url
+      || (panel?.view.webContents.id === id ? panel.view.webContents.getURL() : ''),
+    onBlocked: host => { if (host) blockedBySite.set(host, (blockedBySite.get(host) || 0) + 1); },
+    onStatus: status => { protectionStatus = status; sync(false); }
+  });
+  startProtection();
   browsing.setPermissionRequestHandler((_, __, cb) => cb(false));
   browsing.setPermissionCheckHandler(() => false);
   browsing.on('will-download', (_, item) => {

@@ -38,6 +38,13 @@ function render(next) {
   $('discord-setting').checked = state.prefs.discord;
   $('twitch-setting').checked = state.prefs.twitch;
   $('version').textContent = state.version;
+  $('adblock').checked = state.prefs.adblock;
+  $('protection-status').textContent = state.prefs.adblock ? state.protection.status : 'Schutz ausgeschaltet';
+  const site = state.protection.hostname;
+  $('protection-count').textContent = site ? site + ' · ' + state.protection.blocked + ' blockierte Anfragen' : '';
+  $('current-exception').hidden = !site;
+  $('current-exception').textContent = state.prefs.adblockExceptions.includes(site)
+    ? 'Schutz für diese Website wieder aktivieren' : 'Schutz für diese Website pausieren';
   renderFavorites();
   $('tiles').replaceChildren(...state.favorites.slice(0, 12).map(item => button(item.title, () => go(item.url))));
   $('download-list').replaceChildren(...state.downloads.map(row => {
@@ -51,7 +58,7 @@ $('favorite-search').addEventListener('input', () => { if (state) renderFavorite
 $('address-form').addEventListener('submit', event => { event.preventDefault(); go($('address').value); $('address').blur(); });
 $('search-form').addEventListener('submit', event => { event.preventDefault(); go($('search').value, true); });
 $('theme').addEventListener('change', event => send('pref', { key: 'theme', value: event.target.value }));
-for (const [id, key] of [['favoritesBar','favoritesBar'],['discord-setting','discord'],['twitch-setting','twitch']]) {
+for (const [id, key] of [['favoritesBar','favoritesBar'],['discord-setting','discord'],['twitch-setting','twitch'],['adblock','adblock']]) {
   $(id).addEventListener('change', event => send('pref', { key, value: event.target.checked }));
 }
 document.addEventListener('click', event => {
@@ -65,6 +72,7 @@ document.addEventListener('click', event => {
     $('overlay').hidden = dialog === 'close';
     $('settings').hidden = dialog !== 'settings';
     $('downloads').hidden = dialog !== 'downloads';
+    $('protection').hidden = dialog !== 'protection';
     send('overlay', dialog !== 'close');
   }
 });
