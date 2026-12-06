@@ -11,6 +11,7 @@ const partition = 'persist:nocturno-web';
 const sandbox = { contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false };
 let window, active, saveFile;
 let tabs = [];
+const closedTabs = [];
 const downloads = [];
 let top = 143;
 let panel = null;
@@ -62,20 +63,57 @@ function sync(save = true) {
   });
 }
 
+function popup(items) {
+  Menu.buildFromTemplate(items).popup({ window });
+}
+
+const separator = { type: 'separator' };
+const action = (label, click, enabled = true) => ({ label, click, enabled });
+
+function editActions(contents, params) {
+  const flags = params.editFlags || {};
+  return [
+    action('Rückgängig', () => contents.undo(), flags.canUndo === true),
+    action('Wiederholen', () => contents.redo(), flags.canRedo === true),
+    separator,
+    action('Ausschneiden', () => contents.cut(), flags.canCut === true),
+    action('Kopieren', () => contents.copy(), flags.canCopy === true),
+    action('Einfügen', () => contents.paste(), flags.canPaste === true),
+    action('Alles auswählen', () => contents.selectAll(), flags.canSelectAll === true)
+  ];
+}
+
 function menu(contents, params) {
   const link = webURL(params.linkURL);
   const image = params.mediaType === 'image' && webURL(params.srcURL);
+  const selection = params.selectionText?.trim();
   const items = [];
-  if (link) items.push({ label: 'Link in neuem Tab öffnen', click: () => add(link) },
-    { label: 'Linkadresse kopieren', click: () => clipboard.writeText(link) });
-  if (image) items.push({ label: 'Bild speichern', click: () => contents.downloadURL(image) },
-    { label: 'Bild kopieren', click: () => contents.copyImageAt(params.x, params.y) },
-    { label: 'Bildadresse kopieren', click: () => clipboard.writeText(image) },
-    { label: 'Bild in neuem Tab öffnen', click: () => add(image) });
-  if (params.isEditable) items.push({ role: 'cut', label: 'Ausschneiden' }, { role: 'copy', label: 'Kopieren' }, { role: 'paste', label: 'Einfügen' });
-  else if (params.selectionText) items.push({ label: 'Auswahl kopieren', click: () => clipboard.writeText(params.selectionText) });
-  if (!items.length) items.push({ label: 'Neu laden', click: () => contents.reload() });
-  Menu.buildFromTemplate(items).popup({ window });
+  if (link) items.push(action('Link in neuem Tab öffnen', () => add(link, false)),
+    action('Linkadresse kopieren', () => clipboard.writeText(link)));
+  if (image) {
+    if (items.length) items.push(separator);
+    items.push(action('Bild speichern unter…', () => contents.downloadURL(image)),
+      action('Bild kopieren', () => contents.copyImageAt(params.x, params.y)),
+      action('Bildadresse kopieren', () => clipboard.writeText(image)),
+      action('Bild in neuem Tab öffnen', () => add(image, false)));
+  }
+  if (params.isEditable || selection) {
+    if (items.length) items.push(separator);
+    if (params.isEditable) items.push(...editActions(contents, params));
+    else items.push(action('Kopieren', () => clipboard.writeText(params.selectionText)));
+    if (selection) items.push(action('Mit Google suchen', () => add(destination(selection, true))));
+  }
+  if (!items.length) {
+    const history = contents.navigationHistory;
+    const url = webURL(contents.getURL());
+    items.push(action('Zurück', () => history.goBack(), history.canGoBack()),
+      action('Vorwärts', () => history.goForward(), history.canGoForward()),
+      action('Neu laden', () => contents.reload()),
+      separator,
+      action('Seitenadresse kopieren', () => clipboard.writeText(url), !!url),
+      action('Drucken…', () => contents.print()));
+  }
+  popup(items);
 }
 
 function leaveVideoFullScreen(view) {
@@ -104,8 +142,8 @@ function remoteView() {
   for (const event of ['will-navigate', 'will-redirect', 'will-frame-navigate']) {
     contents.on(event, (e, url) => { if (!webURL(typeof url === 'string' ? url : e.url)) e.preventDefault(); });
   }
-  contents.setWindowOpenHandler(({ url }) => {
-    if (webURL(url)) setImmediate(() => add(url));
+  contents.setWindowOpenHandler(({ url, disposition }) => {
+    if (webURL(url)) setImmediate(() => add(url, disposition !== 'background-tab'));
     return { action: 'deny' };
   });
   contents.on('enter-html-full-screen', () => {
@@ -125,6 +163,7 @@ function remoteView() {
     event.preventDefault();
     requestFullScreenExit(view);
   });
+  contents.on('before-input-event', browserShortcut);
   contents.on('context-menu', (_, params) => menu(contents, params));
   return view;
 }
@@ -181,17 +220,22 @@ function select(tab) {
   sync();
 }
 
-function add(url = HOME) {
+function add(url = HOME, foreground = true) {
   if (url !== HOME && !webURL(url)) return;
   const tab = { id: require('node:crypto').randomUUID(), url, title: url === HOME ? 'Startseite' : new URL(url).hostname };
   tabs.push(tab);
-  select(tab);
+  if (foreground || !active) select(tab);
+  else sync();
 }
 
 function close(id) {
   const index = tabs.findIndex(tab => tab.id === id);
   if (index < 0) return;
   const [tab] = tabs.splice(index, 1);
+  if (webURL(tab.url)) {
+    closedTabs.push(tab.url);
+    if (closedTabs.length > 30) closedTabs.shift();
+  }
   requestFullScreenExit(tab.view);
   if (tab.view) { window.contentView.removeChildView(tab.view); tab.view.webContents.close(); }
   if (active === tab) {
@@ -229,13 +273,93 @@ function saveFavorite(tab, folderId) {
   sync();
 }
 
+function removeFavorite(item) {
+  favorites = favorites.filter(entry => entry !== item);
+  sync();
+}
+
+function favoriteActions(item, openCurrent = false) {
+  const items = [];
+  if (openCurrent) items.push(action('Öffnen', () => navigate(active, item.url)));
+  items.push(action('In neuem Tab öffnen', () => add(item.url, false)),
+    action('Adresse kopieren', () => clipboard.writeText(item.url)),
+    separator,
+    action('Favorit entfernen', () => removeFavorite(item)));
+  return items;
+}
+
 function favoriteMenu(folderId) {
   const folder = favoriteFolders.find(entry => entry.id === folderId);
   if (!folder) return;
-  const items = favorites.filter(item => item.folderId === folder.id).map(item => ({
-    label: item.title, click: () => navigate(active, item.url)
-  }));
-  Menu.buildFromTemplate(items.length ? items : [{ label: 'Ordner ist leer', enabled: false }]).popup({ window });
+  const items = favorites.filter(item => item.folderId === folder.id).map(item =>
+    action(item.title, () => navigate(active, item.url)));
+  popup(items.length ? items : [{ label: 'Ordner ist leer', enabled: false }]);
+}
+
+function favoriteContext(value) {
+  const item = favorites.find(entry => entry.url === value?.url && (entry.folderId || null) === (value?.folderId || null));
+  if (item) return popup(favoriteActions(item, true));
+  const folder = favoriteFolders.find(entry => entry.id === value?.folderId);
+  const items = [action('Neuer Ordner…', () => window.webContents.send('favorite-folder-prompt'))];
+  if (folder) {
+    const children = favorites.filter(entry => entry.folderId === folder.id);
+    if (children.length) items.push({ label: 'Favoriten im Ordner verwalten', submenu: children.map(entry => ({
+      label: entry.title, submenu: favoriteActions(entry, true)
+    })) });
+    items.push(separator, action('Ordner auflösen', () => {
+      for (const entry of children) {
+        if (favorites.some(other => other !== entry && !other.folderId && other.url === entry.url)) {
+          favorites = favorites.filter(other => other !== entry);
+        } else entry.folderId = null;
+      }
+      favoriteFolders = favoriteFolders.filter(entry => entry !== folder);
+      sync();
+    }));
+  }
+  popup(items);
+}
+
+function reopenTab() {
+  const url = closedTabs.pop();
+  if (url) add(url);
+}
+
+function tabContext(id) {
+  const index = tabs.findIndex(tab => tab.id === id);
+  const tab = tabs[index];
+  if (!tab) return;
+  const web = !!webURL(tab.url);
+  popup([
+    action('Neuer Tab', () => add()),
+    action('Neu laden', () => { select(tab); tab.view?.webContents.reload(); }, web),
+    action('Tab duplizieren', () => add(tab.url)),
+    action('Als Favorit speichern', () => saveFavorite(tab), web),
+    separator,
+    action('Tab schließen', () => close(tab.id)),
+    action('Andere Tabs schließen', () => {
+      select(tab);
+      for (const other of tabs.filter(entry => entry !== tab)) close(other.id);
+    }, tabs.length > 1),
+    action('Tabs rechts schließen', () => {
+      for (const other of tabs.slice(tabs.indexOf(tab) + 1)) close(other.id);
+    }, index < tabs.length - 1),
+    action('Geschlossenen Tab wieder öffnen', reopenTab, closedTabs.length > 0)
+  ]);
+}
+
+function browserShortcut(event, input) {
+  if (input.type !== 'keyDown' || !input.control || input.alt || input.meta) return;
+  const key = input.key.toLowerCase();
+  if (key === 't' && input.shift) reopenTab();
+  else if (input.shift) return;
+  else if (key === 't') add();
+  else if (key === 'w' && active) close(active.id);
+  else if (key === 'l') {
+    requestFullScreenExit(fullScreenView);
+    window.webContents.focus();
+    window.webContents.send('focus-address');
+  } else return;
+  event.preventDefault();
 }
 
 ipcMain.on('action', (event, type, value) => {
@@ -272,11 +396,8 @@ ipcMain.on('action', (event, type, value) => {
     case 'favorite-menu':
       favoriteMenu(value);
       break;
-    case 'favorite-context':
-      Menu.buildFromTemplate([{
-        label: 'Neuer Ordner…', click: () => window.webContents.send('favorite-folder-prompt')
-      }]).popup({ window });
-      break;
+    case 'favorite-context': favoriteContext(value); break;
+    case 'tab-context': tabContext(value); break;
     case 'favorite-create-folder': {
       const title = typeof value === 'string' ? value.trim().slice(0, 80) : '';
       if (!title) break;
@@ -353,6 +474,10 @@ app.whenReady().then(() => {
   });
   window = new BrowserWindow({ width: 1440, height: 900, minWidth: 780, minHeight: 560, title: 'Nocturno',
     autoHideMenuBar: true, backgroundColor: '#110d19', webPreferences: { ...sandbox, preload: path.join(__dirname, 'preload.cjs') } });
+  window.webContents.on('before-input-event', browserShortcut);
+  window.webContents.on('context-menu', (_, params) => {
+    if (params.isEditable) popup(editActions(window.webContents, params));
+  });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.on('resize', layout);

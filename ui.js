@@ -42,6 +42,11 @@ function addIcon(element, item) {
 function favoriteButton(item, folderTitle) {
   const element = button(item.title, () => go(item.url));
   addIcon(element, item);
+  element.addEventListener('contextmenu', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    send('favorite-context', { url: item.url, folderId: item.folderId });
+  });
   element.title = folderTitle ? folderTitle + ' › ' + item.title : item.title;
   return element;
 }
@@ -90,8 +95,9 @@ favoritesBar.addEventListener('drop', event => {
   clearDropHighlight();
 });
 favoritesBar.addEventListener('contextmenu', event => {
+  if (event.target.closest('input')) return;
   event.preventDefault();
-  send('favorite-context');
+  send('favorite-context', { folderId: event.target.closest('[data-folder-id]')?.dataset.folderId });
 });
 
 function render(next) {
@@ -101,6 +107,12 @@ function render(next) {
   if (!draggingTab) $('tab-list').replaceChildren(...state.tabs.map(tab => {
     const row = document.createElement('div');
     row.className = 'tab' + (state.active === tab.id ? ' active' : '');
+    row.addEventListener('contextmenu', event => { event.preventDefault(); send('tab-context', tab.id); });
+    row.addEventListener('auxclick', event => {
+      if (event.button !== 1) return;
+      event.preventDefault();
+      send('close', tab.id);
+    });
     const label = button(tab.title, () => send('select', tab.id));
     label.title = tab.title;
     addIcon(label, tab);
@@ -197,5 +209,6 @@ new ResizeObserver(() => {
   document.documentElement.style.setProperty('--top', height + 'px');
   send('height', height);
 }).observe($('chrome'));
+api.focusAddress(() => { $('address').focus(); $('address').select(); });
 api.listen(render);
 send('ready');
