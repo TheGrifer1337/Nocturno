@@ -2,7 +2,7 @@ const { app, BrowserWindow, WebContentsView, ipcMain, session, Menu, clipboard, 
 const { readFileSync, writeFileSync, renameSync } = require('node:fs');
 const path = require('node:path');
 const { destination, webURL } = require('./navigation.cjs');
-const { installProtection, hostname } = require('./protection.cjs');
+const { installProtection, hostname, resolveRequestSource } = require('./protection.cjs');
 
 const HOME = 'nocturno:home';
 const UPDATES = 'https://github.com/TheGrifer1337/Nocturno/releases';
@@ -218,8 +218,7 @@ app.whenReady().then(() => {
   const browsing = session.fromPartition(partition);
   startProtection = installProtection(browsing, {
     getPreferences: () => prefs,
-    topLevelURL: id => tabs.find(tab => tab.view?.webContents.id === id)?.url
-      || (panel?.view.webContents.id === id ? panel.view.webContents.getURL() : ''),
+    topLevelURL: id => resolveRequestSource(id, tabs, panel),
     onBlocked: host => { if (host) blockedBySite.set(host, (blockedBySite.get(host) || 0) + 1); },
     onStatus: status => { protectionStatus = status; sync(false); }
   });

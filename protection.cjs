@@ -8,6 +8,15 @@ function hostname(url) {
   }
 }
 
+function resolveRequestSource(id, tabs, panel) {
+  if (!Number.isInteger(id) || id <= 0) return '';
+  const tab = tabs.find(entry => entry.view?.webContents.id === id);
+  if (tab) return tab.url;
+  const contents = panel?.view.webContents;
+  if (contents?.id !== id || contents.isDestroyed()) return '';
+  return contents.getURL();
+}
+
 function inspectRequest(engine, details, enabled, exceptions, fallbackSource) {
   if (!enabled || !engine || details.resourceType === 'mainFrame') return false;
   const sourceUrl = fallbackSource || details.referrer || '';
@@ -40,4 +49,4 @@ function installProtection(session, { getPreferences, topLevelURL, onBlocked, on
   };
 }
 
-module.exports = { installProtection, inspectRequest, hostname };
+module.exports = { installProtection, inspectRequest, hostname, resolveRequestSource };
