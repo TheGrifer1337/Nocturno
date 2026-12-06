@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: http:"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Nocturno</title><link rel="stylesheet" href="style.css"><script defer src="ui.js"></script></head>
+<body>
+<header id="chrome">
+<div class="tabs"><span class="mark" aria-hidden="true">◈</span><div id="tab-list"></div><button data-act="new" title="Neuer Tab">+</button></div>
+<div class="toolbar">
+<button data-act="back" title="Zurück">‹</button><button data-act="forward" title="Vor">›</button><button data-act="reload" title="Neu laden">↻</button>
+<form id="address-form"><input id="address" aria-label="Adresse oder Suche" placeholder="Adresse eingeben oder mit Google suchen"></form>
+<button data-act="favorite" title="Lesezeichen umschalten">☆</button><button data-dialog="protection" title="Werbe- und Trackerschutz">◇ Schutz</button><button data-dialog="downloads">↓ Downloads</button><button data-dialog="settings" title="Einstellungen">⚙</button>
+</div>
+<div id="favorites-bar"><input id="favorite-search" placeholder="Favoriten suchen" aria-label="Favoriten suchen"><div id="favorite-links"></div></div>
+</header>
+<nav aria-label="Seitenleiste">
+<button data-act="home" title="Startseite">⌂</button><button data-query="https://chatgpt.com/" title="ChatGPT">✦</button><button id="discord" data-panel="discord">Discord</button><button id="twitch" data-panel="twitch">Twitch</button><button data-act="updates" title="Updates verwalten">Updates</button>
+</nav>
+<main><div class="portal" aria-hidden="true">◈</div><h1>Nocturno</h1>
+<form id="search-form"><input id="search" aria-label="Google-Suche" placeholder="Mit Google suchen"><button>Suchen</button></form>
+<div id="tiles"></div><small>by Maximilian</small></main>
+<section id="overlay" hidden><div class="dialog"><button data-dialog="close" class="dismiss" aria-label="Schließen">×</button>
+<section id="downloads" hidden><h2>Downloads</h2><button data-act="folder">Downloadordner öffnen</button><ul id="download-list"></ul></section>
+<section id="protection" hidden><h2>Werbe- und Trackerschutz</h2>
+<label><input type="checkbox" id="adblock"> Werbung und Tracker blockieren</label>
+<p id="protection-status" role="status"></p><p id="protection-count"></p>
+<button id="current-exception" data-act="adblock-exception"></button></section>
+<section id="new-folder" hidden><h2>Neuer Favoritenordner</h2>
+<form id="folder-form"><label>Ordnername <input id="folder-name" required maxlength="80"></label><button>Erstellen</button></form></section>
+<section id="updates" hidden><h2>Updates</h2>
+<label><input type="checkbox" id="auto-updates"> Updates automatisch herunterladen und beim nächsten Start anbieten</label>
+<p id="update-status" role="status"></p>
+<button data-act="update-check">Nach Updates suchen</button>
+<button data-act="update-releases">GitHub-Releases öffnen</button></section>
+<section id="settings" hidden><h2>Einstellungen</h2>
+<label>Darstellung <select id="theme"><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
+<label><input type="checkbox" id="favoritesBar"> Favoritenleiste</label><label><input type="checkbox" id="discord-setting"> Discord-Panel</label><label><input type="checkbox" id="twitch-setting"> Twitch-Panel</label>
+<label for="hud-scale">Größe der Oberfläche <output id="hud-value" for="hud-scale">100 %</output></label>
+<input id="hud-scale" type="range" min="75" max="150" step="5" value="100"><button id="hud-reset" type="button">100 %</button>
+<p>Nocturno <span id="version"></span> · by Maximilian</p><button data-dialog="updates">Updates verwalten</button>
+</section></div></section>
+</body></html>

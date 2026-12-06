@@ -1,0 +1,47 @@
+{
+  "name": "nocturno",
+  "version": "0.5.0",
+  "description": "Nocturno by Maximilian",
+  "author": "Maximilian",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "build:win": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.thegrifer1337.nocturno",
+    "productName": "Nocturno",
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "navigation.cjs",
+      "index.html",
+      "ui.js",
+      "style.css",
+      "protection.cjs",
+      "icons/*.png",
+      "updater.cjs"
+    ],
+    "win": {
+      "target": "nsis",
+      "artifactName": "Nocturno-Setup-${version}.${ext}",
+      "icon": "icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "uninstallDisplayName": "Nocturno",
+      "shortcutName": "Nocturno"
+    }
+  },
+  "dependencies": {
+    "@ghostery/adblocker": "2.20.3"
+  }
+}
