@@ -2,13 +2,14 @@
 <html lang="de"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: http:"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Nocturno</title><link rel="stylesheet" href="style.css"><script defer src="ui.js"></script></head>
 <body>
 <header id="chrome">
-<div class="tabs"><span class="mark" aria-hidden="true">◈</span><div id="tab-list"></div><button data-act="new" title="Neuer Tab">+</button></div>
+<div class="tabs"><span class="mark" aria-hidden="true">◈</span><div id="tab-list"></div><button data-act="new" title="Neuer Tab">+</button><button data-act="new-private" title="Privater Tab">Privat</button></div>
 <div class="toolbar">
 <button data-act="back" title="Zurück">‹</button><button data-act="forward" title="Vor">›</button><button data-act="reload" title="Neu laden">↻</button>
 <form id="address-form"><input id="address" aria-label="Adresse oder Suche" placeholder="Adresse eingeben oder mit Google suchen"></form>
 <button data-act="favorite" title="Lesezeichen umschalten">☆</button><button data-dialog="protection" title="Werbe- und Trackerschutz">◇ Schutz</button><button data-dialog="downloads">↓ Downloads</button><button data-dialog="settings" title="Einstellungen">⚙</button>
 </div>
-<div id="favorites-bar"><input id="favorite-search" placeholder="Favoriten suchen" aria-label="Favoriten suchen"><div id="favorite-links"></div></div>
+<div id="favorites-bar"><div id="favorite-links"></div></div>
+<div id="folder-links" hidden aria-label="Favoriten im Ordner"></div>
 </header>
 <nav aria-label="Seitenleiste">
 <button data-act="home" title="Startseite">⌂</button><button data-query="https://chatgpt.com/" title="ChatGPT">✦</button><button id="discord" data-panel="discord">Discord</button><button id="twitch" data-panel="twitch">Twitch</button><button data-act="updates" title="Updates verwalten">Updates</button>

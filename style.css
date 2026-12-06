@@ -12,7 +12,7 @@ header{padding:8px 12px;border-bottom:1px solid var(--border)}
 .tab button{border:0;background:transparent;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px}
 .tab.active{background:var(--surface);border-color:var(--accent)}
 .toolbar form{flex:1}.toolbar input{width:100%;border-radius:22px}
-#favorites-bar button,#favorites-bar input{padding:4px 8px;white-space:nowrap}
+#favorites-bar button,#folder-links button{padding:4px 8px;white-space:nowrap}
 nav{width:74px;position:absolute;top:var(--top,143px);bottom:0;border-right:1px solid var(--border);padding:10px 6px;display:grid;align-content:start;gap:8px}
 nav button{font-size:12px;padding:9px 3px}
 main{margin-left:74px;min-height:calc(100vh - var(--top,143px));padding:45px 20px;text-align:center;background:radial-gradient(ellipse at 50% 28%,var(--glow),var(--base) 65%)}
@@ -37,3 +37,7 @@ nav .site-icon{display:grid;margin:0 auto 4px}
 #hud-scale{width:min(270px,75%);vertical-align:middle;accent-color:var(--accent)}
 #hud-value{margin-left:8px;color:var(--accent)}
 #address{min-width:0}.toolbar form{min-width:0}
+
+#folder-links{display:flex;align-items:center;gap:6px;overflow:auto;scrollbar-width:none;padding:4px 0}
+#favorite-links button[aria-expanded=true]{border-color:var(--accent)}
+.tab.private{border-color:var(--accent)}

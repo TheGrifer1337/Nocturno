@@ -41,9 +41,10 @@ function updateViewVisibility() {
 }
 
 function persist() {
+  const regularTabs = tabs.filter(tab => !tab.privateTab);
   const draft = saveFile + '.tmp';
   writeFileSync(draft, JSON.stringify({
-    tabs: tabs.map(tab => tab.showingHome ? HOME : tab.url), active: tabs.indexOf(active), prefs, favorites, favoriteFolders
+    tabs: regularTabs.map(tab => tab.showingHome ? HOME : tab.url), active: regularTabs.indexOf(active), prefs, favorites, favoriteFolders
   }));
   renameSync(draft, saveFile);
 }
@@ -67,8 +68,8 @@ function sync(save = true) {
   if (save) persist();
   const host = active?.showingHome ? '' : hostname(active?.url);
   window.webContents.send('state', {
-    tabs: tabs.map(({ id, title, url, favicon, showingHome }) =>
-      showingHome ? { id, title: 'Startseite', url: HOME } : { id, title, url, favicon }), active: active?.id,
+    tabs: tabs.map(({ id, title, url, favicon, showingHome, privateTab }) =>
+      showingHome ? { id, title: privateTab ? 'Privater Tab' : 'Startseite', url: HOME, privateTab } : { id, title, url, favicon, privateTab }), active: active?.id,
     favorites, favoriteFolders, prefs, downloads, panel: panel?.name, version: app.getVersion(), updateStatus,
     protection: { status: protectionStatus, hostname: host, blocked: blockedBySite.get(host) || 0 }
   });
@@ -94,25 +95,25 @@ function editActions(contents, params) {
   ];
 }
 
-function menu(contents, params) {
+function menu(contents, params, privateTab) {
   const link = webURL(params.linkURL);
   const image = params.mediaType === 'image' && webURL(params.srcURL);
   const selection = params.selectionText?.trim();
   const items = [];
-  if (link) items.push(action('Link in neuem Tab öffnen', () => add(link, false)),
+  if (link) items.push(action('Link in neuem Tab öffnen', () => add(link, false, privateTab)),
     action('Linkadresse kopieren', () => clipboard.writeText(link)));
   if (image) {
     if (items.length) items.push(separator);
     items.push(action('Bild speichern unter…', () => contents.downloadURL(image)),
       action('Bild kopieren', () => contents.copyImageAt(params.x, params.y)),
       action('Bildadresse kopieren', () => clipboard.writeText(image)),
-      action('Bild in neuem Tab öffnen', () => add(image, false)));
+      action('Bild in neuem Tab öffnen', () => add(image, false, privateTab)));
   }
   if (params.isEditable || selection) {
     if (items.length) items.push(separator);
     if (params.isEditable) items.push(...editActions(contents, params));
     else items.push(action('Kopieren', () => clipboard.writeText(params.selectionText)));
-    if (selection) items.push(action('Mit Google suchen', () => add(destination(selection, true))));
+    if (selection) items.push(action('Mit Google suchen', () => add(destination(selection, true), true, privateTab)));
   }
   if (!items.length) {
     const history = contents.navigationHistory;
@@ -146,14 +147,19 @@ function requestFullScreenExit(view) {
   leaveVideoFullScreen(view);
 }
 
-function remoteView() {
-  const view = new WebContentsView({ webPreferences: { ...sandbox, partition, disableHtmlFullscreenWindowResize: true } });
+const allowPermission = (contents, permission) => permission === 'fullscreen' && contents != null
+    && ((!active?.showingHome && contents === active?.view?.webContents) || contents === panel?.view?.webContents);
+
+let privatePartition;
+
+function remoteView(privateTab = false) {
+  const view = new WebContentsView({ webPreferences: { ...sandbox, partition: privateTab ? privatePartition : partition, disableHtmlFullscreenWindowResize: true } });
   const contents = view.webContents;
   for (const event of ['will-navigate', 'will-redirect', 'will-frame-navigate']) {
     contents.on(event, (e, url) => { if (!webURL(typeof url === 'string' ? url : e.url)) e.preventDefault(); });
   }
   contents.setWindowOpenHandler(({ url, disposition }) => {
-    if (webURL(url)) setImmediate(() => add(url, disposition !== 'background-tab'));
+    if (webURL(url)) setImmediate(() => add(url, disposition !== 'background-tab', privateTab));
     return { action: 'deny' };
   });
   contents.on('enter-html-full-screen', () => {
@@ -174,13 +180,13 @@ function remoteView() {
     requestFullScreenExit(view);
   });
   contents.on('before-input-event', browserShortcut);
-  contents.on('context-menu', (_, params) => menu(contents, params));
+  contents.on('context-menu', (_, params) => menu(contents, params, privateTab));
   return view;
 }
 
 function viewFor(tab) {
   if (tab.view) return tab.view;
-  const view = remoteView();
+  const view = remoteView(tab.privateTab);
   tab.view = view;
   window.contentView.addChildView(view);
   const contents = view.webContents;
@@ -194,6 +200,7 @@ function viewFor(tab) {
   contents.on('did-navigate-in-page', (event, url, main) => { if (main) navigated(event, url); });
   contents.on('page-favicon-updated', (_, icons) => {
     tab.favicon = icons.map(webURL).find(icon => icon && new URL(icon).origin === new URL(tab.url).origin);
+    if (tab.privateTab) return sync(false);
     for (const item of favorites) if (item.url === tab.url) item.favicon = tab.favicon;
     sync(favorites.some(item => item.url === tab.url));
   });
@@ -226,9 +233,21 @@ function select(tab) {
   sync();
 }
 
-function add(url = HOME, foreground = true) {
+function add(url = HOME, foreground = true, privateTab = false) {
   if (url !== HOME && !webURL(url)) return;
-  const tab = { id: require('node:crypto').randomUUID(), url, title: url === HOME ? 'Startseite' : new URL(url).hostname };
+  if (privateTab && !privatePartition) {
+    privatePartition = 'nocturno-private-' + randomUUID();
+    const temporary = session.fromPartition(privatePartition, { cache: false });
+    temporary.setPermissionRequestHandler((contents, permission, callback) => callback(allowPermission(contents, permission)));
+    temporary.setPermissionCheckHandler(allowPermission);
+    installProtection(temporary, {
+      getPreferences: () => prefs,
+      topLevelURL: id => resolveRequestSource(id, tabs, null),
+      onBlocked() {},
+      onStatus() {}
+    })();
+  }
+  const tab = { id: randomUUID(), url, privateTab, title: url === HOME ? 'Startseite' : new URL(url).hostname };
   tabs.push(tab);
   if (foreground || !active) select(tab);
   else sync();
@@ -238,12 +257,18 @@ function close(id) {
   const index = tabs.findIndex(tab => tab.id === id);
   if (index < 0) return;
   const [tab] = tabs.splice(index, 1);
-  if (webURL(tab.url)) {
+  if (!tab.privateTab && webURL(tab.url)) {
     closedTabs.push(tab.url);
     if (closedTabs.length > 30) closedTabs.shift();
   }
   requestFullScreenExit(tab.view);
   if (tab.view) { window.contentView.removeChildView(tab.view); tab.view.webContents.close(); }
+  if (tab.privateTab && !tabs.some(entry => entry.privateTab)) {
+    const temporary = session.fromPartition(privatePartition);
+    privatePartition = undefined;
+    temporary.clearStorageData().catch(() => {});
+    temporary.clearCache().catch(() => {});
+  }
   if (active === tab) {
     active = null;
     if (tabs.length) select(tabs[Math.min(index, tabs.length - 1)]);
@@ -309,14 +334,6 @@ function favoriteActions(item, openCurrent = false) {
   return items;
 }
 
-function favoriteMenu(folderId) {
-  const folder = favoriteFolders.find(entry => entry.id === folderId);
-  if (!folder) return;
-  const items = favorites.filter(item => item.folderId === folder.id).map(item =>
-    action(item.title, () => navigate(active, item.url)));
-  popup(items.length ? items : [{ label: 'Ordner ist leer', enabled: false }]);
-}
-
 function favoriteContext(value) {
   const item = favorites.find(entry => entry.url === value?.url && (entry.folderId || null) === (value?.folderId || null));
   if (item) return popup(favoriteActions(item, true));
@@ -353,7 +370,7 @@ function tabContext(id) {
   popup([
     action('Neuer Tab', () => add()),
     action('Neu laden', () => { select(tab); tab.view?.webContents.reload(); }, web),
-    action('Tab duplizieren', () => add(tab.showingHome ? HOME : tab.url)),
+    action('Tab duplizieren', () => add(tab.showingHome ? HOME : tab.url, true, tab.privateTab)),
     action('Als Favorit speichern', () => saveFavorite(tab), web),
     separator,
     action('Tab schließen', () => close(tab.id)),
@@ -372,6 +389,7 @@ function browserShortcut(event, input) {
   if (input.type !== 'keyDown' || !input.control || input.alt || input.meta) return;
   const key = input.key.toLowerCase();
   if (key === 't' && input.shift) reopenTab();
+  else if (key === 'p' && input.shift) add(HOME, true, true);
   else if (input.shift) return;
   else if (key === 't') add();
   else if (key === 'w' && active) close(active.id);
@@ -415,6 +433,7 @@ ipcMain.on('action', (event, type, value) => {
     case 'overlay': overlayOpen = Boolean(value); updateViewVisibility(); if (value) sync(false); break;
     case 'height': top = Math.max(50, Math.min(Number(value) || 143, 300)); layout(); break;
     case 'new': add(); break;
+    case 'new-private': add(HOME, true, true); break;
     case 'home': navigate(active, HOME); break;
     case 'select': select(tabs.find(tab => tab.id === value)); break;
     case 'close': close(value); break;
@@ -456,9 +475,6 @@ ipcMain.on('action', (event, type, value) => {
       moveFavorite(item, value?.targetFolderId, value?.beforeUrl);
       break;
     }
-    case 'favorite-menu':
-      favoriteMenu(value);
-      break;
     case 'favorite-context': favoriteContext(value); break;
     case 'tab-context': tabContext(value); break;
     case 'favorite-create-folder': {
@@ -537,8 +553,6 @@ app.whenReady().then(async () => {
   });
   startProtection();
   // Electron checks fullscreen permission before emitting the HTML fullscreen event.
-  const allowPermission = (contents, permission) => permission === 'fullscreen' && contents != null
-    && ((!active?.showingHome && contents === active?.view?.webContents) || contents === panel?.view?.webContents);
   browsing.setPermissionRequestHandler((contents, permission, callback) => callback(allowPermission(contents, permission)));
   browsing.setPermissionCheckHandler(allowPermission);
   browsing.on('will-download', (_, item) => {

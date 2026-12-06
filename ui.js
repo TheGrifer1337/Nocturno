@@ -56,21 +56,27 @@ function favoriteButton(item, folderTitle, movable = false) {
   return element;
 }
 
+let openFolder;
+
 function renderFavorites() {
-  const normalize = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-  const query = normalize($('favorite-search').value.trim());
-  const folders = new Map(state.favoriteFolders.map(folder => [folder.id, folder.title]));
-  const matches = state.favorites.filter(item =>
-    query ? normalize([item.title, item.url, folders.get(item.folderId)].join(' ')).includes(query) : !item.folderId);
-  const links = matches.map(item => favoriteButton(item, folders.get(item.folderId), true));
+  const links = state.favorites.filter(item => !item.folderId).map(item => favoriteButton(item, null, true));
   for (const folder of state.favoriteFolders) {
-    if (query && !normalize(folder.title).includes(query)) continue;
-    const element = button('📁 ' + folder.title + ' ▾', () => send('favorite-menu', folder.id));
+    const element = button('📁 ' + folder.title + ' ▾', () => {
+      openFolder = openFolder === folder.id ? undefined : folder.id;
+      renderFavorites();
+      $('favorite-links').querySelector('[aria-expanded="true"]')?.focus();
+    });
     element.dataset.folderId = folder.id;
+    element.setAttribute('aria-expanded', String(openFolder === folder.id));
     links.push(element);
   }
   $('favorite-links').replaceChildren(...links);
-  if (query && !links.length) $('favorite-links').textContent = 'Keine Treffer';
+  const folder = state.favoriteFolders.find(entry => entry.id === openFolder);
+  const row = $('folder-links');
+  row.hidden = !folder || !state.prefs.favoritesBar;
+  const items = folder ? state.favorites.filter(item => item.folderId === folder.id) : [];
+  row.replaceChildren(...items.map(item => favoriteButton(item, folder.title, true)));
+  if (folder && !items.length) row.textContent = 'Ordner ist leer';
 }
 
 let drag;
@@ -137,17 +143,18 @@ favoritesBar.addEventListener('contextmenu', event => {
 function render(next) {
   state = next;
   const active = state.tabs.find(tab => tab.id === state.active);
+  $('address').placeholder = active?.privateTab ? 'Privat suchen oder Adresse eingeben' : 'Adresse eingeben oder mit Google suchen';
   if (document.activeElement !== $('address')) $('address').value = active?.url === 'nocturno:home' ? '' : active?.url || '';
   if (!drag) $('tab-list').replaceChildren(...state.tabs.map(tab => {
     const row = document.createElement('div');
-    row.className = 'tab' + (state.active === tab.id ? ' active' : '');
+    row.className = 'tab' + (tab.privateTab ? ' private' : '') + (state.active === tab.id ? ' active' : '');
     row.addEventListener('contextmenu', event => { event.preventDefault(); send('tab-context', tab.id); });
     row.addEventListener('auxclick', event => {
       if (event.button !== 1) return;
       event.preventDefault();
       send('close', tab.id);
     });
-    const label = button(tab.title, () => send('select', tab.id));
+    const label = button((tab.privateTab ? '◈ ' : '') + tab.title, () => send('select', tab.id));
     label.title = tab.title;
     addIcon(label, tab);
     if (/^https?:/.test(tab.url)) makeDraggable(label, 'tab', tab.id);
@@ -185,7 +192,13 @@ function render(next) {
   }));
 }
 
-$('favorite-search').addEventListener('input', () => { if (state) renderFavorites(); });
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !openFolder || drag) return;
+  const folderId = openFolder;
+  openFolder = undefined;
+  renderFavorites();
+  [...$('favorite-links').children].find(element => element.dataset.folderId === folderId)?.focus();
+});
 $('address-form').addEventListener('submit', event => { event.preventDefault(); go($('address').value); $('address').blur(); });
 $('search-form').addEventListener('submit', event => { event.preventDefault(); go($('search').value, true); });
 $('theme').addEventListener('change', event => send('pref', { key: 'theme', value: event.target.value }));
