@@ -270,13 +270,26 @@ function showPanel(name) {
   sync(false);
 }
 
-function saveFavorite(tab, folderId) {
+function saveFavorite(tab, folderId, title = tab?.title) {
   if (!tab || tab.showingHome || !webURL(tab.url)) return;
   const folder = favoriteFolders.find(entry => entry.id === folderId);
   if (folderId && !folder) return;
   const target = folder?.id || null;
   if (favorites.some(item => item.url === tab.url && (item.folderId || null) === target)) return;
-  favorites.push({ title: tab.title, url: tab.url, favicon: tab.favicon, folderId: target });
+  favorites.push({ title, url: tab.url, favicon: tab.favicon, folderId: target });
+  sync();
+}
+
+function moveFavorite(item, folderId, beforeUrl) {
+  if (!item || (folderId && !favoriteFolders.some(folder => folder.id === folderId))) return;
+  const target = folderId || null;
+  const before = !target && favorites.find(entry => !entry.folderId && entry.url === beforeUrl);
+  if (before === item || favorites.some(entry => entry !== item && entry.url === item.url && (entry.folderId || null) === target)) return;
+  if ((item.folderId || null) === target && (target || !beforeUrl)) return;
+
+  favorites.splice(favorites.indexOf(item), 1);
+  item.folderId = target;
+  favorites.splice(before ? favorites.indexOf(before) : favorites.length, 0, item);
   sync();
 }
 
@@ -289,8 +302,9 @@ function favoriteActions(item, openCurrent = false) {
   const items = [];
   if (openCurrent) items.push(action('Öffnen', () => navigate(active, item.url)));
   items.push(action('In neuem Tab öffnen', () => add(item.url, false)),
-    action('Adresse kopieren', () => clipboard.writeText(item.url)),
-    separator,
+    action('Adresse kopieren', () => clipboard.writeText(item.url)));
+  if (item.folderId) items.push(action('In die Favoritenleiste verschieben', () => moveFavorite(item)));
+  items.push(separator,
     action('Favorit entfernen', () => removeFavorite(item)));
   return items;
 }
@@ -431,9 +445,17 @@ ipcMain.on('action', (event, type, value) => {
         } else saveFavorite(active);
       }
       break;
-    case 'favorite-drop':
-      saveFavorite(tabs.find(tab => tab.id === value?.tabId), value?.folderId);
+    case 'favorite-drop': {
+      const title = typeof value?.title === 'string' ? value.title.trim().slice(0, 200) : '';
+      const tab = tabs.find(entry => entry.id === value?.tabId);
+      if (title && tab?.url === value.url) saveFavorite(tab, value.folderId, title);
       break;
+    }
+    case 'favorite-move': {
+      const item = favorites.find(entry => entry.url === value?.url && (entry.folderId || null) === (value?.folderId || null));
+      moveFavorite(item, value?.targetFolderId, value?.beforeUrl);
+      break;
+    }
     case 'favorite-menu':
       favoriteMenu(value);
       break;

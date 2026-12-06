@@ -33,13 +33,14 @@ function addIcon(element, item) {
   const icon = document.createElement('img');
   icon.className = 'site-icon';
   icon.alt = '';
+  icon.draggable = false;
   icon.referrerPolicy = 'no-referrer';
   icon.addEventListener('error', () => icon.replaceWith(placeholder), { once: true });
   icon.src = src;
   element.prepend(icon);
 }
 
-function favoriteButton(item, folderTitle) {
+function favoriteButton(item, folderTitle, movable = false) {
   const element = button(item.title, () => go(item.url));
   addIcon(element, item);
   element.addEventListener('contextmenu', event => {
@@ -47,6 +48,10 @@ function favoriteButton(item, folderTitle) {
     event.stopPropagation();
     send('favorite-context', { url: item.url, folderId: item.folderId });
   });
+  if (movable) {
+    element.dataset.favoriteUrl = item.url;
+    makeDraggable(element, 'favorite', { url: item.url, folderId: item.folderId });
+  }
   element.title = folderTitle ? folderTitle + ' › ' + item.title : item.title;
   return element;
 }
@@ -57,7 +62,7 @@ function renderFavorites() {
   const folders = new Map(state.favoriteFolders.map(folder => [folder.id, folder.title]));
   const matches = state.favorites.filter(item =>
     query ? normalize([item.title, item.url, folders.get(item.folderId)].join(' ')).includes(query) : !item.folderId);
-  const links = matches.map(item => favoriteButton(item, folders.get(item.folderId)));
+  const links = matches.map(item => favoriteButton(item, folders.get(item.folderId), true));
   for (const folder of state.favoriteFolders) {
     if (query && !normalize(folder.title).includes(query)) continue;
     const element = button('📁 ' + folder.title + ' ▾', () => send('favorite-menu', folder.id));
@@ -68,19 +73,34 @@ function renderFavorites() {
   if (query && !links.length) $('favorite-links').textContent = 'Keine Treffer';
 }
 
-let draggingTab = null;
+let drag;
+let pendingFavorite;
 const favoritesBar = $('favorites-bar');
-const dragType = 'application/x-nocturno-tab-id';
+const dragType = 'application/x-nocturno-item';
 
 function clearDropHighlight() {
   favoritesBar.classList.remove('drop-active');
   favoritesBar.querySelector('.drop-folder')?.classList.remove('drop-folder');
 }
 
+function makeDraggable(element, kind, value) {
+  element.draggable = true;
+  element.addEventListener('dragstart', event => {
+    drag = { kind, value };
+    event.dataTransfer.setData(dragType, kind);
+    event.dataTransfer.effectAllowed = kind === 'tab' ? 'copy' : 'move';
+  });
+  element.addEventListener('dragend', () => {
+    drag = undefined;
+    clearDropHighlight();
+    render(state);
+  });
+}
+
 favoritesBar.addEventListener('dragover', event => {
-  if (!draggingTab || !event.dataTransfer.types.includes(dragType)) return;
+  if (!drag || !event.dataTransfer.types.includes(dragType)) return;
   event.preventDefault();
-  event.dataTransfer.dropEffect = 'copy';
+  event.dataTransfer.dropEffect = drag.kind === 'tab' ? 'copy' : 'move';
   clearDropHighlight();
   favoritesBar.classList.add('drop-active');
   event.target.closest('[data-folder-id]')?.classList.add('drop-folder');
@@ -89,10 +109,24 @@ favoritesBar.addEventListener('dragleave', event => {
   if (!favoritesBar.contains(event.relatedTarget)) clearDropHighlight();
 });
 favoritesBar.addEventListener('drop', event => {
-  if (!draggingTab || draggingTab !== event.dataTransfer.getData(dragType)) return;
+  if (!drag || drag.kind !== event.dataTransfer.getData(dragType)) return;
   event.preventDefault();
-  send('favorite-drop', { tabId: draggingTab, folderId: event.target.closest('[data-folder-id]')?.dataset.folderId });
   clearDropHighlight();
+  const folderId = event.target.closest('[data-folder-id]')?.dataset.folderId;
+  if (drag.kind === 'favorite') {
+    const beforeUrl = event.target.closest('[data-favorite-url]')?.dataset.favoriteUrl;
+    send('favorite-move', { ...drag.value, targetFolderId: folderId, beforeUrl });
+    return;
+  }
+
+  const tab = state.tabs.find(entry => entry.id === drag.value);
+  if (!tab || !/^https?:/.test(tab.url)) return;
+  pendingFavorite = { tabId: tab.id, url: tab.url, folderId };
+  const input = $('favorite-name');
+  input.value = (tab.title || tab.url).slice(0, input.maxLength);
+  showDialog('name-favorite');
+  input.focus();
+  input.select();
 });
 favoritesBar.addEventListener('contextmenu', event => {
   if (event.target.closest('input')) return;
@@ -104,7 +138,7 @@ function render(next) {
   state = next;
   const active = state.tabs.find(tab => tab.id === state.active);
   if (document.activeElement !== $('address')) $('address').value = active?.url === 'nocturno:home' ? '' : active?.url || '';
-  if (!draggingTab) $('tab-list').replaceChildren(...state.tabs.map(tab => {
+  if (!drag) $('tab-list').replaceChildren(...state.tabs.map(tab => {
     const row = document.createElement('div');
     row.className = 'tab' + (state.active === tab.id ? ' active' : '');
     row.addEventListener('contextmenu', event => { event.preventDefault(); send('tab-context', tab.id); });
@@ -116,19 +150,7 @@ function render(next) {
     const label = button(tab.title, () => send('select', tab.id));
     label.title = tab.title;
     addIcon(label, tab);
-    if (/^https?:/.test(tab.url)) {
-      label.draggable = true;
-      label.addEventListener('dragstart', event => {
-        draggingTab = tab.id;
-        event.dataTransfer.setData(dragType, tab.id);
-        event.dataTransfer.effectAllowed = 'copy';
-      });
-      label.addEventListener('dragend', () => {
-        draggingTab = null;
-        clearDropHighlight();
-        render(state);
-      });
-    }
+    if (/^https?:/.test(tab.url)) makeDraggable(label, 'tab', tab.id);
     row.append(label, button('×', () => send('close', tab.id)));
     return row;
   }));
@@ -154,7 +176,7 @@ function render(next) {
   $('current-exception').hidden = !site;
   $('current-exception').textContent = state.prefs.adblockExceptions.includes(site)
     ? 'Schutz für diese Website wieder aktivieren' : 'Schutz für diese Website pausieren';
-  if (!draggingTab) renderFavorites();
+  if (!drag) renderFavorites();
   $('tiles').replaceChildren(...state.favorites.filter(item => !item.folderId).slice(0, 12).map(item => favoriteButton(item)));
   $('download-list').replaceChildren(...state.downloads.map(row => {
     const li = document.createElement('li');
@@ -180,10 +202,18 @@ document.addEventListener('click', event => {
   if (dialog) showDialog(dialog);
 });
 function showDialog(id) {
+  if (id !== 'name-favorite') pendingFavorite = undefined;
   $('overlay').hidden = id === 'close';
-  for (const section of ['settings', 'downloads', 'protection', 'new-folder', 'updates']) $(section).hidden = id !== section;
+  for (const section of ['settings', 'downloads', 'protection', 'new-folder', 'name-favorite', 'updates']) $(section).hidden = id !== section;
   send('overlay', id !== 'close');
 }
+$('favorite-name-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const title = $('favorite-name').value.trim();
+  if (!title || !pendingFavorite) return;
+  send('favorite-drop', { ...pendingFavorite, title });
+  showDialog('close');
+});
 api.folderPrompt(() => {
   $('folder-name').value = '';
   showDialog('new-folder');
