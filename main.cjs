@@ -335,8 +335,11 @@ app.whenReady().then(() => {
     onStatus: status => { protectionStatus = status; sync(false); }
   });
   startProtection();
-  browsing.setPermissionRequestHandler((_, __, cb) => cb(false));
-  browsing.setPermissionCheckHandler(() => false);
+  // Electron checks fullscreen permission before emitting the HTML fullscreen event.
+  const allowPermission = (contents, permission) => permission === 'fullscreen' && contents != null
+    && (contents === active?.view?.webContents || contents === panel?.view?.webContents);
+  browsing.setPermissionRequestHandler((contents, permission, callback) => callback(allowPermission(contents, permission)));
+  browsing.setPermissionCheckHandler(allowPermission);
   browsing.on('will-download', (_, item) => {
     const row = { id: require('node:crypto').randomUUID(), name: item.getFilename(), status: 'Wird heruntergeladen', bytes: 0 };
     downloads.unshift(row);
