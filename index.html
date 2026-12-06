@@ -1,44 +1,138 @@
 <!doctype html>
-<html lang="de"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: http:"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Nocturno</title><link rel="stylesheet" href="style.css"><script defer src="ui.js"></script></head>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: http:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nocturno</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="ui.js"></script>
+</head>
 <body>
 <header id="chrome">
-<div class="tabs"><span class="mark" aria-hidden="true">◈</span><div id="tab-list"></div><button data-act="new" title="Neuer Tab">+</button><button data-act="new-private" title="Privater Tab">Privat</button></div>
-<div class="toolbar">
-<button data-act="back" title="Zurück">‹</button><button data-act="forward" title="Vor">›</button><button data-act="reload" title="Neu laden">↻</button>
-<form id="address-form"><input id="address" aria-label="Adresse oder Suche" placeholder="Adresse eingeben oder mit Google suchen"></form>
-<button data-act="favorite" title="Lesezeichen umschalten">☆</button><button data-dialog="protection" title="Werbe- und Trackerschutz">◇ Schutz</button><button data-dialog="downloads">↓ Downloads</button><button data-dialog="settings" title="Einstellungen">⚙</button>
-</div>
-<div id="favorites-bar"><div id="favorite-links"></div></div>
-<div id="folder-links" hidden aria-label="Favoriten im Ordner"></div>
+  <div class="tabs">
+    <span class="mark" aria-hidden="true">◈</span>
+    <div id="tab-list" aria-label="Offene Tabs"></div>
+    <button data-act="new" title="Neuer Tab (Strg+T)" aria-label="Neuer Tab">+</button>
+    <button data-act="new-private" title="Privater Tab (Strg+Umschalt+P)">Privat</button>
+    <button data-dialog="tab-search" title="Tabs durchsuchen (Strg+Umschalt+A)" aria-label="Tabs durchsuchen">⌕</button>
+  </div>
+  <div class="toolbar">
+    <button data-act="back" title="Zurück" aria-label="Zurück">‹</button>
+    <button data-act="forward" title="Vor" aria-label="Vorwärts">›</button>
+    <button data-act="reload" title="Neu laden" aria-label="Neu laden">↻</button>
+    <form id="address-form">
+      <input id="address" aria-label="Adresse oder Suche" autocomplete="off" spellcheck="false"
+        role="combobox" aria-autocomplete="list" aria-controls="address-suggestions" aria-expanded="false">
+    </form>
+    <button data-act="favorite" title="Favorit umschalten" aria-label="Favorit umschalten">☆</button>
+    <button id="zoom-button" data-dialog="zoom" hidden title="Seitenzoom"></button>
+    <button data-dialog="protection" title="Werbe- und Trackerschutz" aria-label="Werbe- und Trackerschutz">◇<span class="toolbar-label"> Schutz</span></button>
+    <button data-dialog="history" title="Verlauf (Strg+H)" aria-label="Verlauf">◷</button>
+    <button data-dialog="downloads" title="Downloads (Strg+J)" aria-label="Downloads">↓<span class="toolbar-label"> Downloads</span></button>
+    <button data-dialog="settings" title="Einstellungen" aria-label="Einstellungen">⚙</button>
+  </div>
+  <ul id="address-suggestions" role="listbox" aria-label="Adressvorschläge" hidden></ul>
+  <div id="favorites-bar"><div id="favorite-links"></div></div>
+  <div id="folder-links" hidden aria-label="Favoriten im Ordner"></div>
 </header>
 <nav aria-label="Seitenleiste">
-<button data-act="home" title="Startseite">⌂</button><button data-query="https://chatgpt.com/" title="ChatGPT">✦</button><button id="discord" data-panel="discord">Discord</button><button id="twitch" data-panel="twitch">Twitch</button><button data-act="updates" title="Updates verwalten">Updates</button>
+  <button data-act="home" title="Startseite" aria-label="Startseite">⌂</button>
+  <button data-query="https://chatgpt.com/" title="ChatGPT">✦</button>
+  <button id="discord" data-panel="discord">Discord</button>
+  <button id="twitch" data-panel="twitch">Twitch</button>
+  <button data-act="updates" title="Updates verwalten">Updates</button>
 </nav>
-<main id="start-page"><div class="portal" aria-hidden="true">◈</div><h1>Nocturno</h1>
-<form id="search-form"><input id="search" aria-label="Google-Suche" placeholder="Mit Google suchen"><button>Suchen</button></form>
-<div id="tiles"></div><small>by Maximilian</small></main>
-<main id="page-error" hidden aria-labelledby="page-error-title"><h2 id="page-error-title">Seite nicht erreichbar</h2>
-<p id="page-error-message" role="status"></p><button data-act="reload">Erneut versuchen</button></main>
-<section id="overlay" hidden><div class="dialog"><button data-dialog="close" class="dismiss" aria-label="Schließen">×</button>
-<section id="downloads" hidden><h2>Downloads</h2><button data-act="folder">Downloadordner öffnen</button><ul id="download-list"></ul></section>
-<section id="protection" hidden><h2>Werbe- und Trackerschutz</h2>
-<label><input type="checkbox" id="adblock"> Werbung und Tracker blockieren</label>
-<p id="protection-status" role="status"></p><p id="protection-count"></p>
-<button id="current-exception" data-act="adblock-exception"></button></section>
-<section id="new-folder" hidden><h2>Neuer Favoritenordner</h2>
-<form id="folder-form"><label>Ordnername <input id="folder-name" required maxlength="80"></label><button>Erstellen</button></form></section>
-<section id="name-favorite" hidden><h2>Favorit speichern</h2>
-<form id="favorite-name-form"><label>Name <input id="favorite-name" required maxlength="200"></label><button>Speichern</button><button type="button" data-dialog="close">Abbrechen</button></form></section>
-<section id="updates" hidden><h2>Updates</h2>
-<label><input type="checkbox" id="auto-updates"> Updates automatisch herunterladen und beim nächsten Start anbieten</label>
-<p id="update-status" role="status"></p>
-<button data-act="update-check">Nach Updates suchen</button>
-<button data-act="update-releases">GitHub-Releases öffnen</button></section>
-<section id="settings" hidden><h2>Einstellungen</h2>
-<label>Darstellung <select id="theme"><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
-<label><input type="checkbox" id="favoritesBar"> Favoritenleiste</label><label><input type="checkbox" id="discord-setting"> Discord-Panel</label><label><input type="checkbox" id="twitch-setting"> Twitch-Panel</label>
-<label for="hud-scale">Größe der Oberfläche <output id="hud-value" for="hud-scale">100 %</output></label>
-<input id="hud-scale" type="range" min="75" max="150" step="5" value="100"><button id="hud-reset" type="button">100 %</button>
-<p>Nocturno <span id="version"></span> · by Maximilian</p><button data-dialog="updates">Updates verwalten</button>
-</section></div></section>
-</body></html>
+<main id="start-page">
+  <div class="portal" aria-hidden="true">◈</div><h1>Nocturno</h1>
+  <form id="search-form"><input id="search" aria-label="Suche" autocomplete="off"><button>Suchen</button></form>
+  <div id="tiles"></div><small>by Maximilian</small>
+</main>
+<main id="page-error" hidden aria-labelledby="page-error-title">
+  <h2 id="page-error-title">Seite nicht erreichbar</h2><p id="page-error-message" role="status"></p>
+  <button data-act="reload">Erneut versuchen</button>
+</main>
+<div id="overlay" hidden><div class="dialog" role="dialog" aria-modal="true" tabindex="-1">
+  <button data-dialog="close" class="dismiss" aria-label="Schließen">×</button>
+  <section id="downloads" hidden>
+    <h2>Downloads</h2><button data-act="folder">Downloadordner öffnen</button>
+    <p id="download-message" role="status"></p><ul id="download-list" class="result-list"></ul>
+  </section>
+  <section id="history" hidden>
+    <h2>Verlauf</h2><input id="history-filter" type="search" placeholder="Verlauf durchsuchen" aria-label="Verlauf durchsuchen">
+    <button data-dialog="clear-history">Verlauf löschen …</button>
+    <ul id="history-list" class="result-list"></ul>
+  </section>
+  <section id="clear-history" hidden>
+    <h2>Verlauf löschen?</h2><p>Alle gespeicherten Seitenbesuche werden aus dem Verlauf entfernt.</p>
+    <button id="history-clear">Verlauf löschen</button><button data-dialog="history">Abbrechen</button>
+  </section>
+  <section id="tab-search" hidden>
+    <h2>Offene Tabs</h2><input id="tab-filter" type="search" placeholder="Nach Titel oder Adresse suchen" aria-label="Tabs durchsuchen">
+    <ul id="tab-results" class="result-list"></ul>
+  </section>
+  <section id="zoom" hidden>
+    <h2>Seitenzoom</h2><p id="zoom-value" role="status"></p>
+    <button data-act="zoom-out" aria-label="Verkleinern">−</button>
+    <button data-act="zoom-reset">100 %</button>
+    <button data-act="zoom-in" aria-label="Vergrößern">+</button>
+  </section>
+  <section id="protection" hidden>
+    <h2>Werbe- und Trackerschutz</h2>
+    <label><input type="checkbox" id="adblock"> Werbung und Tracker blockieren</label>
+    <p id="protection-status" role="status"></p><p id="protection-count"></p>
+    <button id="current-exception" data-act="adblock-exception"></button>
+  </section>
+  <section id="new-folder" hidden>
+    <h2>Neuer Favoritenordner</h2>
+    <form id="folder-form"><label>Ordnername <input id="folder-name" required maxlength="80"></label><button>Erstellen</button></form>
+  </section>
+  <section id="name-favorite" hidden>
+    <h2>Favorit speichern</h2>
+    <form id="favorite-name-form"><label>Name <input id="favorite-name" required maxlength="200"></label><button>Speichern</button>
+      <button type="button" data-dialog="close">Abbrechen</button></form>
+  </section>
+  <section id="edit-bookmark" hidden>
+    <h2 id="bookmark-heading">Favorit bearbeiten</h2>
+    <form id="bookmark-form">
+      <label>Name <input id="bookmark-title" required maxlength="200"></label>
+      <label id="bookmark-url-label">Adresse <input id="bookmark-url" type="url"></label>
+      <p id="bookmark-edit-message" role="status"></p>
+      <button>Speichern</button><button type="button" data-dialog="close">Abbrechen</button>
+    </form>
+  </section>
+  <section id="updates" hidden>
+    <h2>Updates</h2>
+    <label><input type="checkbox" id="auto-updates"> Updates automatisch herunterladen</label>
+    <p id="update-status" role="status"></p>
+    <div id="update-progress-row" hidden><progress id="update-progress" max="100" aria-label="Downloadfortschritt"></progress><output id="update-percent"></output></div>
+    <button id="update-restart" data-act="update-restart" hidden>Jetzt neu starten</button>
+    <button data-act="update-check">Nach Updates suchen</button>
+    <button data-act="update-releases">GitHub-Releases öffnen</button>
+  </section>
+  <section id="settings" hidden>
+    <h2>Einstellungen</h2>
+    <fieldset><legend>Darstellung</legend>
+      <label>Farbschema <select id="theme"><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
+      <label><input type="checkbox" id="compact-toolbar"> Kompakte Symbolleiste</label>
+      <label for="hud-scale">Größe der Oberfläche <output id="hud-value" for="hud-scale">100 %</output></label>
+      <input id="hud-scale" type="range" min="75" max="150" step="5" value="100"><button id="hud-reset" type="button">100 %</button>
+    </fieldset>
+    <fieldset><legend>Suche und Favoriten</legend>
+      <label>Standardsuchmaschine <select id="search-engine"></select></label>
+      <label><input type="checkbox" id="favoritesBar"> Favoritenleiste</label>
+      <button data-act="bookmark-import">Favoriten importieren …</button>
+      <button data-act="bookmark-export">Favoriten exportieren …</button>
+      <p id="bookmark-message" role="status"></p>
+    </fieldset>
+    <fieldset><legend>Seitenleiste</legend>
+      <label><input type="checkbox" id="discord-setting"> Discord-Panel</label>
+      <label><input type="checkbox" id="twitch-setting"> Twitch-Panel</label>
+    </fieldset>
+    <fieldset><legend>Nocturno</legend>
+      <p>Version <span id="version"></span> · by Maximilian</p><button data-dialog="updates">Updates verwalten</button>
+    </fieldset>
+  </section>
+</div></div>
+</body>
+</html>

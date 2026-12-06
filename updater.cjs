@@ -63,7 +63,7 @@ async function verifyInstaller(file, update) {
   }
 }
 
-async function stageInstaller(directory, update, manual) {
+async function stageInstaller(directory, update, manual, onProgress = () => {}) {
   await fs.mkdir(directory, { recursive: true });
   const file = path.join(directory, update.name);
   if (!(await verifyInstaller(file, update))) {
@@ -73,11 +73,15 @@ async function stageInstaller(directory, update, manual) {
     }
     const partial = file + '.partial';
     let size = 0;
+    onProgress(0, update.bytes);
     const limit = new Transform({
       transform(chunk, _, callback) {
         size += chunk.length;
         if (size > update.bytes) callback(new Error('Installer exceeds expected size'));
-        else callback(null, chunk);
+        else {
+          onProgress(size, update.bytes);
+          callback(null, chunk);
+        }
       }
     });
     try {

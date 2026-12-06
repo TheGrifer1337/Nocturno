@@ -44,7 +44,9 @@ test('stages and verifies the download again before offering it once', async con
   assert.equal(await pendingInstaller(directory, '0.5.0', true), null);
   global.fetch = async url => url.startsWith('https://api.github.com/')
     ? new Response(JSON.stringify([candidate])) : assetResponse(payload);
-  await stageInstaller(directory, update, false);
+  const progress = [];
+  await stageInstaller(directory, update, false, (received, total) => progress.push([received, total]));
+  assert.deepEqual(progress, [[0, payload.length], [payload.length, payload.length]]);
   assert.equal(await pendingInstaller(directory, '0.5.0', false), null);
   await fs.writeFile(file, Buffer.alloc(payload.length));
   assert.equal(await pendingInstaller(directory, '0.5.0', true), null);

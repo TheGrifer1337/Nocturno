@@ -7,7 +7,14 @@ const webURL = value => {
   }
 };
 
-function destination(raw, searchOnly = false) {
+const searchEngines = Object.freeze({
+  google: { name: 'Google', url: 'https://www.google.com/search' },
+  bing: { name: 'Bing', url: 'https://www.bing.com/search' },
+  duckduckgo: { name: 'DuckDuckGo', url: 'https://duckduckgo.com/' },
+  startpage: { name: 'Startpage', url: 'https://www.startpage.com/sp/search', parameter: 'query' }
+});
+
+function destination(raw, searchOnly = false, engine = 'google') {
   const value = raw.trim();
   if (!value) return null;
   if (!searchOnly) {
@@ -18,7 +25,8 @@ function destination(raw, searchOnly = false) {
       if (guessed) return guessed;
     }
   }
-  return 'https://www.google.com/search?' + new URLSearchParams({ q: value });
+  const search = Object.hasOwn(searchEngines, engine) ? searchEngines[engine] : searchEngines.google;
+  return search.url + '?' + new URLSearchParams({ [search.parameter || 'q']: value });
 }
 
-module.exports = { destination, webURL };
+module.exports = { destination, webURL, searchEngines };

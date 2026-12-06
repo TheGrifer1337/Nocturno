@@ -47,3 +47,42 @@ button:disabled{opacity:.45;cursor:default}
 @keyframes tab-loading{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.loading-indicator{animation:none}}
 #page-error h2{margin-top:0}
+
+.toolbar > button,.tabs > button{flex:none}
+.toolbar-label{white-space:nowrap}
+.compact .toolbar-label{display:none}
+.compact header{padding:5px 8px}
+.compact .tabs,.compact .toolbar{gap:4px;margin-bottom:4px}
+.compact .toolbar button,.compact .tabs button,.compact .toolbar input{padding:4px 8px}
+.compact #favorites-bar{min-height:26px}
+.tab{flex:0 0 auto;max-width:210px}
+.tab > button:first-child{display:flex;align-items:center;min-width:0}
+.tab > button:not(:first-child){flex:none;padding-inline:5px}
+.tab-title{overflow:hidden;text-overflow:ellipsis}
+.tab.pinned .tab-title{display:none}
+.tab.pinned .site-icon{margin-right:0}
+.tab.drop-tab{box-shadow:inset 0 0 0 2px var(--accent)}
+#address-suggestions{list-style:none;padding:4px;margin:4px 0;background:var(--surface);border:1px solid var(--border);border-radius:8px;max-height:144px;overflow:auto}
+#address-suggestions li{padding:4px 10px;border-radius:5px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#address-suggestions small{margin-left:10px;color:var(--accent)}
+#address-suggestions li:hover,#address-suggestions [aria-selected=true]{background:var(--glow)}
+#overlay{z-index:5}
+.dialog h2{margin-top:0;padding-right:2rem}
+.dialog fieldset{margin:0 0 12px;border:1px solid var(--border);border-radius:9px}
+.dialog legend{color:var(--accent);font-weight:600}
+.dialog label > input:not([type=checkbox]){width:100%;margin-top:4px}
+.dialog input[type=search]{width:100%;margin-bottom:8px}
+.result-list{list-style:none;padding:0}
+.result-list li > button:first-child:not(:only-of-type),#tab-results button,#history-list button{text-align:left}
+#tab-results button,#history-list button{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.result-list small{display:block;overflow:hidden;text-overflow:ellipsis;color:var(--accent);font-size:.87em}
+.download-row{padding:10px;border:1px solid var(--border);border-radius:8px;overflow-wrap:anywhere}
+.download-row progress{display:block;width:100%;margin:5px 0}
+.download-row button{margin:6px 6px 0 0}
+#update-progress-row{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+#update-progress{width:min(240px,70%);accent-color:var(--accent)}
+@media(max-width:900px){.toolbar-label{display:none}.toolbar > button{padding-inline:7px}}
+html,body{height:100%;overflow:hidden}
+main{height:calc(100vh - var(--top,143px));overflow:auto}
+.dialog #bookmark-url,.dialog #bookmark-title{display:block}
+nav{overflow:auto}

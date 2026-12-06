@@ -1,6 +1,6 @@
 {
   "name": "nocturno",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Nocturno by Maximilian",
   "author": "Maximilian",
   "main": "main.cjs",
@@ -20,6 +20,7 @@
       "main.cjs",
       "preload.cjs",
       "navigation.cjs",
+      "browser-data.cjs",
       "index.html",
       "ui.js",
       "style.css",
@@ -42,6 +43,7 @@
     }
   },
   "dependencies": {
-    "@ghostery/adblocker": "2.20.3"
+    "@ghostery/adblocker": "2.20.3",
+    "parse5": "7.3.0"
   }
 }
