@@ -15,6 +15,7 @@ const closedTabs = [];
 const downloads = [];
 let top = 143;
 let panel = null;
+let overlayOpen = false;
 let fullScreenView = null;
 let restoreWindowMode = false;
 let prefs = { theme: 'dark', favoritesBar: true, discord: true, twitch: true, adblock: true, adblockExceptions: [], hudScale: 100 };
@@ -31,10 +32,15 @@ let favorites = [
   { title: 'Twitch', url: 'https://www.twitch.tv/' }
 ];
 
+function updateViewVisibility() {
+  active?.view?.setVisible(!overlayOpen && !active.showingHome);
+  panel?.view.setVisible(!overlayOpen);
+}
+
 function persist() {
   const draft = saveFile + '.tmp';
   writeFileSync(draft, JSON.stringify({
-    tabs: tabs.map(tab => tab.url), active: tabs.indexOf(active), prefs, favorites, favoriteFolders
+    tabs: tabs.map(tab => tab.showingHome ? HOME : tab.url), active: tabs.indexOf(active), prefs, favorites, favoriteFolders
   }));
   renameSync(draft, saveFile);
 }
@@ -56,10 +62,12 @@ function layout() {
 function sync(save = true) {
   if (!window || window.isDestroyed()) return;
   if (save) persist();
+  const host = active?.showingHome ? '' : hostname(active?.url);
   window.webContents.send('state', {
-    tabs: tabs.map(({ id, title, url, favicon }) => ({ id, title, url, favicon })), active: active?.id,
+    tabs: tabs.map(({ id, title, url, favicon, showingHome }) =>
+      showingHome ? { id, title: 'Startseite', url: HOME } : { id, title, url, favicon }), active: active?.id,
     favorites, favoriteFolders, prefs, downloads, panel: panel?.name, version: app.getVersion(),
-    protection: { status: protectionStatus, hostname: hostname(active?.url), blocked: blockedBySite.get(hostname(active?.url)) || 0 }
+    protection: { status: protectionStatus, hostname: host, blocked: blockedBySite.get(host) || 0 }
   });
 }
 
@@ -122,8 +130,7 @@ function leaveVideoFullScreen(view) {
   if (!window || window.isDestroyed()) return;
   if (restoreWindowMode) window.setFullScreen(false);
   restoreWindowMode = false;
-  active?.view?.setVisible(true);
-  panel?.view.setVisible(true);
+  updateViewVisibility();
   layout();
 }
 
@@ -148,7 +155,7 @@ function remoteView() {
   });
   contents.on('enter-html-full-screen', () => {
     if (!window || window.isDestroyed() || fullScreenView) return;
-    if (view !== active?.view && view !== panel?.view) return;
+    if (view !== panel?.view && (view !== active?.view || active.showingHome)) return;
     fullScreenView = view;
     restoreWindowMode = !window.isFullScreen();
     if (view !== active?.view) active?.view?.setVisible(false);
@@ -193,18 +200,14 @@ function viewFor(tab) {
 
 function navigate(tab, url) {
   requestFullScreenExit(tab.view);
-  if (hostname(tab.url) !== hostname(url)) tab.favicon = undefined;
-  tab.url = url;
-  tab.title = url === HOME ? 'Startseite' : new URL(url).hostname;
-  if (url !== HOME) {
-    const view = viewFor(tab);
-    view.webContents.loadURL(url).catch(() => {});
-  } else if (tab.view) {
-    window.contentView.removeChildView(tab.view);
-    tab.view.webContents.close();
-    tab.view = null;
+  tab.showingHome = url === HOME;
+  if (!tab.showingHome) {
+    if (hostname(tab.url) !== hostname(url)) tab.favicon = undefined;
+    tab.url = url;
+    tab.title = new URL(url).hostname;
+    viewFor(tab).webContents.loadURL(url).catch(() => {});
   }
-  tab.view?.setVisible(tab === active);
+  updateViewVisibility();
   layout();
   sync();
 }
@@ -214,8 +217,8 @@ function select(tab) {
   if (active !== tab) requestFullScreenExit(fullScreenView);
   active?.view?.setVisible(false);
   active = tab;
-  if (tab.url !== HOME && !tab.view) navigate(tab, tab.url);
-  tab.view?.setVisible(true);
+  if (!tab.showingHome && tab.url !== HOME && !tab.view) navigate(tab, tab.url);
+  updateViewVisibility();
   layout();
   sync();
 }
@@ -259,12 +262,13 @@ function showPanel(name) {
     window.contentView.addChildView(view);
     view.webContents.loadURL(name === 'discord' ? 'https://discord.com/app' : 'https://www.twitch.tv/').catch(() => {});
   }
+  updateViewVisibility();
   layout();
   sync(false);
 }
 
 function saveFavorite(tab, folderId) {
-  if (!tab || !webURL(tab.url)) return;
+  if (!tab || tab.showingHome || !webURL(tab.url)) return;
   const folder = favoriteFolders.find(entry => entry.id === folderId);
   if (folderId && !folder) return;
   const target = folder?.id || null;
@@ -328,11 +332,11 @@ function tabContext(id) {
   const index = tabs.findIndex(tab => tab.id === id);
   const tab = tabs[index];
   if (!tab) return;
-  const web = !!webURL(tab.url);
+  const web = !tab.showingHome && !!webURL(tab.url);
   popup([
     action('Neuer Tab', () => add()),
     action('Neu laden', () => { select(tab); tab.view?.webContents.reload(); }, web),
-    action('Tab duplizieren', () => add(tab.url)),
+    action('Tab duplizieren', () => add(tab.showingHome ? HOME : tab.url)),
     action('Als Favorit speichern', () => saveFavorite(tab), web),
     separator,
     action('Tab schließen', () => close(tab.id)),
@@ -366,7 +370,7 @@ ipcMain.on('action', (event, type, value) => {
   if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) return;
   switch (type) {
     case 'ready': sync(false); break;
-    case 'overlay': active?.view?.setVisible(!value); panel?.view.setVisible(!value); if (value) sync(false); break;
+    case 'overlay': overlayOpen = Boolean(value); updateViewVisibility(); if (value) sync(false); break;
     case 'height': top = Math.max(50, Math.min(Number(value) || 143, 300)); layout(); break;
     case 'new': add(); break;
     case 'home': navigate(active, HOME); break;
@@ -378,12 +382,21 @@ ipcMain.on('action', (event, type, value) => {
       if (url) navigate(active, url);
       break;
     }
-    case 'back': if (active.view?.webContents.navigationHistory.canGoBack()) active.view.webContents.navigationHistory.goBack(); break;
-    case 'forward': if (active.view?.webContents.navigationHistory.canGoForward()) active.view.webContents.navigationHistory.goForward(); break;
-    case 'reload': active.view?.webContents.reload(); break;
+    case 'back': {
+      if (active.showingHome && active.view) {
+        active.showingHome = false;
+        updateViewVisibility();
+        sync();
+      } else if (active.view?.webContents.navigationHistory.canGoBack()) {
+        active.view.webContents.navigationHistory.goBack();
+      }
+      break;
+    }
+    case 'forward': if (!active.showingHome && active.view?.webContents.navigationHistory.canGoForward()) active.view.webContents.navigationHistory.goForward(); break;
+    case 'reload': if (!active.showingHome) active.view?.webContents.reload(); break;
     case 'panel': showPanel(value); break;
     case 'favorite':
-      if (webURL(active.url)) {
+      if (!active.showingHome && webURL(active.url)) {
         if (favorites.some(item => item.url === active.url && !item.folderId)) {
           favorites = favorites.filter(item => item.url !== active.url || item.folderId);
           sync();
@@ -406,7 +419,7 @@ ipcMain.on('action', (event, type, value) => {
       break;
     }
     case 'adblock-exception': {
-      const host = hostname(active?.url);
+      const host = active?.showingHome ? '' : hostname(active?.url);
       if (!host) break;
       prefs.adblockExceptions = prefs.adblockExceptions.includes(host)
         ? prefs.adblockExceptions.filter(value => value !== host)
@@ -458,7 +471,7 @@ app.whenReady().then(() => {
   startProtection();
   // Electron checks fullscreen permission before emitting the HTML fullscreen event.
   const allowPermission = (contents, permission) => permission === 'fullscreen' && contents != null
-    && (contents === active?.view?.webContents || contents === panel?.view?.webContents);
+    && ((!active?.showingHome && contents === active?.view?.webContents) || contents === panel?.view?.webContents);
   browsing.setPermissionRequestHandler((contents, permission, callback) => callback(allowPermission(contents, permission)));
   browsing.setPermissionCheckHandler(allowPermission);
   browsing.on('will-download', (_, item) => {
